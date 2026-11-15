@@ -1,0 +1,135 @@
+# MannyConnect
+
+*Many connections, many protocols, one window.*
+
+A modern, cross-platform remote connections manager in the spirit of **mRemoteNG**, rebuilt on
+**.NET 10 + Avalonia 12** instead of WinForms. It runs on Windows, macOS and Linux, opens your existing
+mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sessions in tabs.
+
+![SSH in a tab](docs/screenshot-ssh-tab.png)
+![RDP in a tab (Linux, FreeRDP)](docs/screenshot-rdp-tab.png)
+![A switch's admin page in a web tab, with a certificate the user chose to trust](docs/screenshot-web-tab.png)
+
+## Running it
+
+**Windows, no install:** run `MannyConnect.exe` (self-contained, no .NET install needed).
+
+**Windows, managed deployment:** `MannyConnect-<version>-x64.msi` installs per-machine to Program Files.
+Install silently with `msiexec /i MannyConnect-0.4.3-x64.msi /qn`. Build it with `installer/build-msi.sh`
+(wixl/msitools) or with WiX 3 from `installer/MannyConnect.wxs`.
+
+**Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
+old install, and your settings, trusted host keys and connection files are copied across on first run.
+
+**Linux, no install:** run `publish/linux-x64/MannyConnect` (self-contained).
+
+**From source** (any OS, needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)):
+
+```
+dotnet run --project src/MannyConnect.App
+```
+
+**Linux requirements:** for RDP tabs, install FreeRDP (`sudo apt install freerdp3-x11`, or `freerdp2-x11`).
+
+**Build packages:** `.\build.ps1` (Windows) or `./build.sh` (Linux/macOS) runs the tests and publishes a
+self-contained single-file app to `publish/<platform>/`. Add `-All` / `--all` to build for every platform.
+
+## What it does
+
+| | |
+|---|---|
+| **mRemoteNG compatible** | Reads ConfVersion 2.5–2.8 `confCons.xml` (and older, best effort) and writes 2.6, which mRemoteNG 1.76+ opens. Folders, inheritance, AES-GCM password encryption, custom file passwords, full-file encryption and KDF iterations all carry over. Attributes it doesn't know (from newer mRemoteNG versions) are kept. A `.backup` copy is made before the first save. |
+| **Modern UI** | Fluent design, light/dark/system theme, searchable tree with protocol badges, drag-and-drop, property inspector with one-click inheritance toggles, quick connect (`user@host:port`), sessions and log panels. |
+| **Protocols** | RDP, SSH v1/v2, Telnet, rlogin, raw, VNC, HTTP/HTTPS, Citrix ICA and External Apps. |
+| **External tools** | Same `%HOSTNAME%`, `%USERNAME%`, `%PASSWORD%`… variables as mRemoteNG; your existing `extApps.xml` tools are imported automatically on Windows. Pre/post-connection tools are supported. |
+| **Extras** | Wake-on-LAN, copy host/user/password (the clipboard clears after 30 s), sort, duplicate, connect to a whole folder. |
+
+### How sessions open
+
+Like mRemoteNG, connections open in **tabs** next to the always-present *Connections* tab:
+
+| Protocol | Where it opens |
+|---|---|
+| **SSH v2** | Built-in xterm-compatible terminal tab (SSH.NET): 256 colours, mouse, scrollback, resize, and copy/paste with Ctrl+Shift+C / Ctrl+Shift+V or right-click. It authenticates with the saved password, keyboard-interactive or your `~/.ssh` keys (unencrypted `id_ed25519` / `id_ecdsa` / `id_rsa`). Host keys are verified and remembered, like OpenSSH's known_hosts. |
+| **Telnet / raw TCP** | Built-in terminal tab, with terminal type and window size negotiation. |
+| **VNC** | Built-in viewer tab: fit-to-window or 1:1 scrolling, view-only mode and a Ctrl+Alt+Del button. |
+| **RDP** | **Windows:** a tab hosting Microsoft's Remote Desktop ActiveX control, the same engine as mstsc and mRemoteNG (via [RoyalApps.Community.Rdp.WinForms](https://github.com/royalapplications/royalapps-community-rdp)). **Linux:** FreeRDP (`xfreerdp3`/`xfreerdp`) embedded in a tab. The remote desktop follows the tab's size, and FreeRDP is ended with the tab, or by the kernel if MannyConnect crashes. **macOS:** Windows App / Microsoft Remote Desktop in its own window. |
+| **SSH v1, rlogin** | PuTTY on Windows, or your terminal elsewhere. |
+| **HTTP(S)** | A browser tab using the system's web engine (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux: `sudo apt install libwebkit2gtk-4.1-0`), with back/forward, an address bar, *Copy user name/password* and *Open in your default browser*. Self-signed certificates (switches, printers, iLO…) are shown with their fingerprint to trust once or remember, like SSH host keys. Falls back to the default browser if the engine isn't installed. |
+
+On Windows, SSH connections that name a saved **PuTTY session** still open in PuTTY, so keys and tunnels
+configured there keep working. You can turn tabs off in **Settings → General** (separately for RDP); connections
+then open in their own client windows (mstsc, FreeRDP, PuTTY…) and are tracked in the Sessions list.
+
+**Safe pasting:** pastes into terminal tabs use bracketed paste when the remote shell supports it (bash 5.1+, zsh,
+fish), and escape characters are stripped from pasted text. When the server doesn't protect pastes (older systems,
+switches, routers), MannyConnect asks before pasting several lines, with an option to paste them as a single line. A
+single line ending in a newline is pasted without the newline, so it doesn't run until you press Enter. Both
+behaviours can be changed in **Settings → General**.
+
+**Command line:** `MannyConnect [file.xml] [--connect "Name" | --connect "Folder/Name"] …` opens a file and connects
+on startup, which is handy for desktop shortcuts. mRemoteNG's `/cons:file.xml` is also accepted.
+
+Tab shortcuts: **Ctrl+Tab / Ctrl+Shift+Tab** switch tabs, **Ctrl+F4** (or Ctrl+Shift+W, or middle-click)
+closes a tab, and **F4** shows the selected connection's properties. If the server disconnects, the tab
+keeps its output and offers **Reconnect**.
+
+All client paths can be overridden in **Tools → Settings → Clients**.
+
+## Security, privacy and administration
+
+See **[SECURITY-AND-PRIVACY.md](SECURITY-AND-PRIVACY.md)** for data handling, encryption, how passwords are
+passed to each client, the security review results and the residual risks. It's written to support a school or
+Department of Education software risk assessment (ST4S / PIA).
+
+Administrators can restrict MannyConnect with **policies**: block protocols, don't save passwords, require a
+file password, disable external tools, or always confirm multi-line pastes. On Windows use the Group Policy
+template in `installer/policy/` (`HKLM\SOFTWARE\Policies\MannyConnect`); on Linux and macOS use
+`/etc/mannyconnect/policy.json` (example in `installer/policy/policy.example.json`).
+
+**Interface size:** Settings → General → Interface size. *Automatic* switches to a compact layout on small or
+highly scaled screens (for example 1920×1200 at 150%).
+
+## Project layout
+
+```
+src/MannyConnect.Core      UI-free library: model, inheritance, confCons.xml serializer, crypto, launchers, settings
+src/MannyConnect.App       Avalonia desktop app (MVVM with CommunityToolkit.Mvvm)
+  Sessions/              Tab hosts, SSH/Telnet backends, VNC view
+tests/MannyConnect.Tests   xUnit tests: mRemoteNG 1.76's own confCons fixture files, security and policy tests
+installer/               MSI definition (WiX), build-msi.sh, Group Policy templates
+```
+
+The connection properties are defined once in `Core/Model/PropertyDefinitions.cs`. The property editor,
+the XML serializer and inheritance are all generated from that table, so a new property is one line.
+
+## Compatibility notes
+
+* The encryption matches mRemoteNG's `AeadCryptographyProvider` byte for byte: PBKDF2-HMAC-SHA1 →
+  AES-256-GCM, 128-bit salt as associated data, 128-bit nonce. AES, Serpent and Twofish with GCM, CCM and
+  EAX are supported for reading. Pre-2.6 files (MD5 + AES-CBC) can be read; saving upgrades them.
+* An unprotected file uses mRemoteNG's built-in key (`mR3m`), as mRemoteNG does. Set a real password with
+  **File → Password protection** if the file contains secrets.
+* Not yet carried over: SQL Server connection storage, the credential manager preview, and the RDCMan and PuTTY
+  Connection Manager importers.
+
+## Third-party components
+
+[Avalonia](https://avaloniaui.net) (MIT), [SvcSystems.UI.Terminal](https://github.com/IvanJosipovic/SvcSystems.UI.Terminal)
+and XTerm.NET (MIT), [SSH.NET](https://github.com/sshnet/SSH.NET) (MIT),
+[RoyalApps.Community.Rdp.WinForms](https://github.com/royalapplications/royalapps-community-rdp) and Devolutions.MsRdpEx (MIT),
+[MarcusW.VncClient](https://github.com/MarcusWichelmann/MarcusW.VncClient) (MIT; the key mapping and rendering
+code was adapted from its Avalonia package), [BouncyCastle](https://www.bouncycastle.org/csharp/) (MIT),
+CommunityToolkit.Mvvm (MIT), [Avalonia WebView](https://www.nuget.org/packages/Avalonia.Controls.WebView) (MIT),
+the Microsoft WebView2 SDK (BSD-3-Clause, Windows only), and Material Design Icons (Apache 2.0).
+
+## Credits
+
+* **Manny**: project lead, requirements and testing.
+* **The [mRemoteNG](https://github.com/mRemoteNG/mRemoteNG) developers**: the original application, its
+  connection file format and many of its ideas.
+* **Claude** (Anthropic): development of this cross-platform version.
+
+## Licence
+
+GPL v2, same as mRemoteNG, from which this is derived. See `LICENSE`.

@@ -1,0 +1,295 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MannyConnect.App.ViewModels"
+        xmlns:app="using:MannyConnect.App"
+        xmlns:sess="using:MannyConnect.App.Sessions"
+        x:Class="MannyConnect.App.Views.MainWindow"
+        Title="{Binding WindowTitle}"
+        Icon="/Assets/MannyConnect.ico"
+        Width="1280" Height="800" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+N" Command="{Binding NewConnectionCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+N" Command="{Binding NewFolderCommand}" />
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenFileCommand}" />
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+    <KeyBinding Gesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
+    <KeyBinding Gesture="Ctrl+Up" Command="{Binding MoveUpCommand}" />
+    <KeyBinding Gesture="Ctrl+Down" Command="{Binding MoveDownCommand}" />
+    <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenSettingsCommand}" />
+    <KeyBinding Gesture="Ctrl+F4" Command="{Binding CloseCurrentTabCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+W" Command="{Binding CloseCurrentTabCommand}" />
+    <KeyBinding Gesture="Ctrl+Tab" Command="{Binding NextTabCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+Tab" Command="{Binding PreviousTabCommand}" />
+    <KeyBinding Gesture="Ctrl+PageDown" Command="{Binding NextTabCommand}" />
+    <KeyBinding Gesture="Ctrl+PageUp" Command="{Binding PreviousTabCommand}" />
+    <KeyBinding Gesture="F4" Command="{Binding ShowPropertiesCommand}" />
+  </Window.KeyBindings>
+
+  <Window.DataTemplates>
+    <!-- Property editors. PasswordRow must come before TextRow (it derives from it). -->
+    <DataTemplate DataType="vm:PasswordRow">
+      <TextBox AutomationProperties.Name="{Binding Label}" Classes="revealPasswordButton" PasswordChar="•" Text="{Binding Value}" IsEnabled="{Binding CanEditPassword}"
+               PlaceholderText="{Binding Placeholder}" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TextRow">
+      <TextBox AutomationProperties.Name="{Binding Label}" Text="{Binding Value}" IsEnabled="{Binding IsEditable}" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:BoolRow">
+      <ToggleSwitch AutomationProperties.Name="{Binding Label}" IsChecked="{Binding Value}" IsEnabled="{Binding IsEditable}" OnContent="On" OffContent="Off" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:IntRow">
+      <NumericUpDown AutomationProperties.Name="{Binding Label}" Value="{Binding Value}" IsEnabled="{Binding IsEditable}" Minimum="0" Maximum="65535"
+                     Increment="1" FormatString="0" HorizontalAlignment="Left" MinWidth="160" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ChoiceRow">
+      <ComboBox AutomationProperties.Name="{Binding Label}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsEnabled="{Binding IsEditable}"
+                HorizontalAlignment="Stretch" />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <DockPanel>
+
+    <!-- ============================================================ Top bar -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBackground}"
+            BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,6">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Image Source="/Assets/MannyConnect.png" Width="22" Height="22" />
+          <TextBlock Text="MannyConnect" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Menu Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+          <MenuItem Header="_File">
+            <MenuItem Header="_New connections file…" Command="{Binding NewFileCommand}" />
+            <MenuItem Header="_Open…" Command="{Binding OpenFileCommand}" InputGesture="Ctrl+O" />
+            <MenuItem x:Name="RecentMenu" Header="Open _recent" />
+            <MenuItem Header="Open my _mRemoteNG connections" Command="{Binding OpenMRemoteNgCommand}"
+                      IsVisible="{Binding MRemoteNgFileExists}" />
+            <Separator />
+            <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGesture="Ctrl+S" />
+            <MenuItem Header="Save _as…" Command="{Binding SaveAsCommand}" InputGesture="Ctrl+Shift+S" />
+            <MenuItem Header="Save automatically">
+              <MenuItem.Icon>
+                <CheckBox IsChecked="{Binding AutoSave}" IsHitTestVisible="False" />
+              </MenuItem.Icon>
+              <MenuItem.Command>
+                <Binding Path="ToggleAutoSaveCommand" />
+              </MenuItem.Command>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="_Import connections…" Command="{Binding ImportFileCommand}" />
+            <Separator />
+            <MenuItem Header="_Password protection…" Command="{Binding SetFilePasswordCommand}" />
+            <MenuItem Header="Encrypt entire file">
+              <MenuItem.Icon>
+                <CheckBox IsChecked="{Binding FullFileEncryption}" IsHitTestVisible="False" />
+              </MenuItem.Icon>
+              <MenuItem.Command>
+                <Binding Path="ToggleFullFileEncryptionCommand" />
+              </MenuItem.Command>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="E_xit" Click="OnExitClick" />
+          </MenuItem>
+          <MenuItem Header="_Edit">
+            <MenuItem Header="New _connection" Command="{Binding NewConnectionCommand}" InputGesture="Ctrl+N" />
+            <MenuItem Header="New _folder" Command="{Binding NewFolderCommand}" InputGesture="Ctrl+Shift+N" />
+            <Separator />
+            <MenuItem Header="_Duplicate" Command="{Binding DuplicateCommand}" InputGesture="Ctrl+D" />
+            <MenuItem Header="De_lete" Command="{Binding DeleteCommand}" InputGesture="Delete" />
+            <Separator />
+            <MenuItem Header="Move _up" Command="{Binding MoveUpCommand}" InputGesture="Ctrl+Up" />
+            <MenuItem Header="Move do_wn" Command="{Binding MoveDownCommand}" InputGesture="Ctrl+Down" />
+            <MenuItem Header="_Sort folder A–Z" Command="{Binding SortFolderCommand}" />
+          </MenuItem>
+          <MenuItem Header="_View">
+            <MenuItem Header="_Expand all folders" Command="{Binding ExpandAllCommand}" />
+            <MenuItem Header="_Collapse all folders" Command="{Binding CollapseAllCommand}" />
+            <Separator />
+            <MenuItem Header="_Theme">
+              <MenuItem Header="Follow _system" Command="{Binding SetThemeCommand}" CommandParameter="System" />
+              <MenuItem Header="_Light" Command="{Binding SetThemeCommand}" CommandParameter="Light" />
+              <MenuItem Header="_Dark" Command="{Binding SetThemeCommand}" CommandParameter="Dark" />
+            </MenuItem>
+          </MenuItem>
+          <MenuItem Header="_Tools">
+            <MenuItem x:Name="ToolsMenu" Header="_External tools" />
+            <Separator />
+            <MenuItem Header="_Settings…" Command="{Binding OpenSettingsCommand}" InputGesture="Ctrl+OemComma" />
+          </MenuItem>
+          <MenuItem Header="_Help">
+            <MenuItem Header="_About MannyConnect" Command="{Binding AboutCommand}" />
+          </MenuItem>
+        </Menu>
+
+        <!-- Quick connect -->
+        <Border Grid.Column="3" Classes="card" Padding="4" CornerRadius="8" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <PathIcon Data="{StaticResource IconBolt}" Width="14" Height="14" Margin="6,0,2,0" Opacity="0.7" />
+            <ComboBox AutomationProperties.Name="Quick connect protocol" ItemsSource="{Binding QuickConnectProtocols}" SelectedItem="{Binding QuickConnectProtocol}"
+                      MinWidth="100" BorderThickness="0" Background="Transparent" />
+            <TextBox x:Name="QuickConnectBox" AutomationProperties.Name="Quick connect address" Text="{Binding QuickConnectText}" Width="240"
+                     PlaceholderText="Quick connect: user@host:port" BorderThickness="0" Background="Transparent" />
+            <Button Classes="accent" Command="{Binding QuickConnectCommand}" Padding="10,5">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" />
+                <TextBlock Text="Connect" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ============================================================ Status bar -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelBackground}"
+            BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0" Padding="12,4">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="muted" FontSize="12" Text="{Binding StatusText}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <PathIcon Data="{StaticResource IconLock}" Width="11" Height="11" IsVisible="{Binding IsPasswordProtected}" Opacity="0.7" />
+          <TextBlock Classes="muted" FontSize="12" Text="{Binding FileInfoText}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ============================================================ Main area -->
+    <Grid x:Name="MainGrid" ColumnDefinitions="320,Auto,*">
+
+      <!-- Sidebar -->
+      <Border Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Margin="10,10,10,6" Spacing="8">
+            <TextBox x:Name="SearchBox" AutomationProperties.Name="Search connections" Text="{Binding SearchText}" PlaceholderText="Search  (Ctrl+F)">
+              <TextBox.InnerLeftContent>
+                <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Margin="8,0,0,0" Opacity="0.6" />
+              </TextBox.InnerLeftContent>
+            </TextBox>
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="icon" Command="{Binding NewConnectionCommand}" ToolTip.Tip="New connection (Ctrl+N)" AutomationProperties.Name="New connection">
+                <PathIcon Data="{StaticResource IconPlus}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding NewFolderCommand}" ToolTip.Tip="New folder (Ctrl+Shift+N)" AutomationProperties.Name="New folder">
+                <PathIcon Data="{StaticResource IconFolderPlus}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate (Ctrl+D)" AutomationProperties.Name="Duplicate">
+                <PathIcon Data="{StaticResource IconCopy}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete (Del)" AutomationProperties.Name="Delete">
+                <PathIcon Data="{StaticResource IconDelete}" />
+              </Button>
+              <Border Width="1" Margin="6,4" Background="{DynamicResource PanelBorder}" />
+              <Button Classes="icon" Command="{Binding ExpandAllCommand}" ToolTip.Tip="Expand all" AutomationProperties.Name="Expand all">
+                <TextBlock Text="⊞" FontSize="15" Margin="1,-2" />
+              </Button>
+              <Button Classes="icon" Command="{Binding CollapseAllCommand}" ToolTip.Tip="Collapse all" AutomationProperties.Name="Collapse all">
+                <TextBlock Text="⊟" FontSize="15" Margin="1,-2" />
+              </Button>
+            </StackPanel>
+          </StackPanel>
+
+          <TreeView x:Name="Tree" AutomationProperties.Name="Connections" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                    DragDrop.AllowDrop="True" Background="Transparent" Padding="4,0,4,8">
+            <TreeView.Styles>
+              <Style Selector="TreeViewItem">
+                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                <Setter Property="IsVisible" Value="{Binding IsVisible}" />
+              </Style>
+            </TreeView.Styles>
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate ItemsSource="{Binding Children}">
+                <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" Margin="0,2">
+                  <Panel Width="40" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconFolder}" IsVisible="{Binding IsFolder}" Width="18" Height="18"
+                              Foreground="#E8A33D" HorizontalAlignment="Left" />
+                    <Border Classes="badge" IsVisible="{Binding !IsFolder}" HorizontalAlignment="Left"
+                            Background="{Binding Badge, Converter={x:Static app:BadgeBrushConverter.Instance}}">
+                      <TextBlock Text="{Binding Badge}" />
+                    </Border>
+                  </Panel>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,0,0">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="muted sub" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Ellipse Grid.Column="2" Width="8" Height="8" Margin="6,0" Fill="#22C55E"
+                           IsVisible="{Binding IsConnected}" VerticalAlignment="Center" ToolTip.Tip="Connected" />
+                </Grid>
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+            <TreeView.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Connect" Command="{Binding ConnectCommand}" InputGesture="Enter" FontWeight="SemiBold">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" /></MenuItem.Icon>
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="Properties" Command="{Binding ShowPropertiesCommand}" InputGesture="F4" />
+                <Separator />
+                <MenuItem Header="Copy host name" Command="{Binding CopyHostnameCommand}" />
+                <MenuItem Header="Copy user name" Command="{Binding CopyUsernameCommand}" />
+                <MenuItem Header="Copy password" Command="{Binding CopyPasswordCommand}" />
+                <MenuItem Header="Wake on LAN" Command="{Binding WakeOnLanCommand}" />
+                <Separator />
+                <MenuItem Header="New connection" Command="{Binding NewConnectionCommand}" InputGesture="Ctrl+N" />
+                <MenuItem Header="New folder" Command="{Binding NewFolderCommand}" InputGesture="Ctrl+Shift+N" />
+                <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" InputGesture="Ctrl+D" />
+                <MenuItem Header="Rename" Click="OnRenameClick" InputGesture="F2" />
+                <MenuItem Header="Delete" Command="{Binding DeleteCommand}" InputGesture="Delete" />
+                <Separator />
+                <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" InputGesture="Ctrl+Up" />
+                <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" InputGesture="Ctrl+Down" />
+                <MenuItem Header="Sort A–Z" Command="{Binding SortFolderCommand}" />
+              </ContextMenu>
+            </TreeView.ContextMenu>
+          </TreeView>
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Column="1" Width="5" Background="Transparent" ResizeDirection="Columns" />
+
+      <!-- Content -->
+      <Grid Grid.Column="2">
+
+        <!-- Selected node -->
+        <DockPanel>
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1">
+        <TabStrip x:Name="DocTabs" Classes="docs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}">
+          <TabStrip.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+                <StackPanel.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Reconnect" Command="{Binding ReconnectCommand}" IsVisible="{Binding !IsHome}" />
+                    <MenuItem Header="Close" Command="{Binding CloseCommand}" IsVisible="{Binding CanClose}" />
+                    <MenuItem Header="Close other tabs" Command="{Binding CloseOthersCommand}" />
+                  </ContextMenu>
+                </StackPanel.ContextMenu>
+                <PathIcon Data="{StaticResource IconMonitor}" Width="14" Height="14" IsVisible="{Binding IsHome}" VerticalAlignment="Center" />
+                <Border Classes="badge" IsVisible="{Binding !IsHome}" MinWidth="30"
+                        Background="{Binding Badge, Converter={x:Static app:BadgeBrushConverter.Instance}}">
+                  <TextBlock Text="{Binding Badge}" FontSize="9" />
+                </Border>
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" FontSize="13" />
+                <Ellipse Width="7" Height="7" VerticalAlignment="Center" IsVisible="{Binding !IsHome}"
+                         Fill="{Binding IsLive, Converter={x:Static app:StatusBrushConverter.Instance}}" />
+                <Button Classes="tabclose" IsVisible="{Binding CanClose}" Command="{Binding CloseCommand}" ToolTip.Tip="Close (Ctrl+F4)" AutomationProperties.Name="Close tab">
+                  <PathIcon Data="{StaticResource IconClose}" Width="9" Height="9" />
+                </Button>
+              </StackPanel>
+            </DataTemplate>
+          </TabStrip.ItemTemplate>
+        </TabStrip>
+        </Border>
+        <!-- All tab views stay alive; only the selected one is visible (embedded RDP/VNC/terminals keep running). -->
+        <ItemsControl ItemsSource="{Binding Tabs}" ItemTemplate="{x:Static sess:TabViewTemplate.Instance}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><Panel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+        </ItemsControl>
+        </DockPanel>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>

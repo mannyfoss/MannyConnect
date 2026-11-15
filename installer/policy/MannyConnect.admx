@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Group Policy template for MannyConnect. Copy to C:\Windows\PolicyDefinitions (or the central store),
+     with en-US\MannyConnect.adml in the en-US subfolder. Values go to HKLM\SOFTWARE\Policies\MannyConnect. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="mannyconnect" namespace="MannyConnect.Policies" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_MannyConnect" displayName="$(string.SUPPORTED_MannyConnect)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="MannyConnect" displayName="$(string.Cat_MannyConnect)" />
+  </categories>
+  <policies>
+    <policy name="DisabledProtocols" class="Machine" displayName="$(string.DisabledProtocols)" explainText="$(string.DisabledProtocols_Help)"
+            presentation="$(presentation.DisabledProtocols)" key="SOFTWARE\Policies\MannyConnect">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <elements>
+        <text id="DisabledProtocolsList" valueName="DisabledProtocols" maxLength="200" />
+      </elements>
+    </policy>
+    <policy name="DisableSavingPasswords" class="Machine" displayName="$(string.DisableSavingPasswords)" explainText="$(string.DisableSavingPasswords_Help)"
+            key="SOFTWARE\Policies\MannyConnect" valueName="DisableSavingPasswords">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="RequireFilePassword" class="Machine" displayName="$(string.RequireFilePassword)" explainText="$(string.RequireFilePassword_Help)"
+            key="SOFTWARE\Policies\MannyConnect" valueName="RequireFilePassword">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableExternalTools" class="Machine" displayName="$(string.DisableExternalTools)" explainText="$(string.DisableExternalTools_Help)"
+            key="SOFTWARE\Policies\MannyConnect" valueName="DisableExternalTools">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="ForcePasteWarning" class="Machine" displayName="$(string.ForcePasteWarning)" explainText="$(string.ForcePasteWarning_Help)"
+            key="SOFTWARE\Policies\MannyConnect" valueName="ForcePasteWarning">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>

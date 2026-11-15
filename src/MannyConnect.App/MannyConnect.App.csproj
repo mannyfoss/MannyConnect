@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- net10.0: Linux/macOS. net10.0-windows: adds RDP-in-a-tab via Microsoft's RDP control. -->
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MannyConnect</AssemblyName>
+    <RootNamespace>MannyConnect.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\MannyConnect.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <Version>0.4.3</Version>
+    <Product>MannyConnect</Product>
+    <Description>Cross-platform multi-protocol remote connections manager, compatible with mRemoteNG.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\*.icns" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="SvcSystems.UI.Terminal" Version="2.3.4" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="MarcusW.VncClient" Version="1.0.0-alpha4" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Avalonia owns DPI awareness through app.manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
+    <MsRdpExComInterop>Legacy</MsRdpExComInterop>
+    <MsRdpExGeneratedWinForms>false</MsRdpExGeneratedWinForms>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <PackageReference Include="RoyalApps.Community.Rdp.WinForms" Version="2.1.0" />
+    <!-- Only Microsoft.Web.WebView2.Core is used: to accept certificates the user trusted. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+    <!-- Keep WinForms types out of the global usings; only the RDP host uses them. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MannyConnect.Core\MannyConnect.Core.csproj" />
+  </ItemGroup>
+
+</Project>

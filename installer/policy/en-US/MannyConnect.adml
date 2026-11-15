@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                           revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>MannyConnect</displayName>
+  <description>Policy settings for the MannyConnect remote connections manager.</description>
+  <resources>
+    <stringTable>
+      <string id="Cat_MannyConnect">MannyConnect</string>
+      <string id="SUPPORTED_MannyConnect">MannyConnect 0.3 or later</string>
+      <string id="DisabledProtocols">Block protocols</string>
+      <string id="DisabledProtocols_Help">Users can't connect with the listed protocols. Enter a comma-separated list from: RDP, SSH, SSH1, SSH2, Telnet, Rlogin, RAW, VNC, HTTP, HTTPS, ICA, ExternalApp.
+
+Recommended for school networks: Telnet, Rlogin, RAW (they send everything, including passwords, unencrypted).</string>
+      <string id="DisableSavingPasswords">Don't save passwords in connection files</string>
+      <string id="DisableSavingPasswords_Help">When enabled, MannyConnect never writes passwords to connection files and the password fields can't be edited. Users are asked for passwords when they connect. Existing saved passwords are removed the next time a file is saved.</string>
+      <string id="RequireFilePassword">Require a password on connection files</string>
+      <string id="RequireFilePassword_Help">When enabled, connection files can't be saved until the user sets a file password, so saved passwords are always encrypted with a secret key rather than mRemoteNG's default key.</string>
+      <string id="DisableExternalTools">Disable external tools</string>
+      <string id="DisableExternalTools_Help">When enabled, MannyConnect won't start external tools: the Tools menu, External App connections, and tools set to run before or after connecting.</string>
+      <string id="ForcePasteWarning">Always confirm multi-line pastes</string>
+      <string id="ForcePasteWarning_Help">When enabled, users are always asked before pasting several lines into a terminal tab, and can't turn the warning off.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="DisabledProtocols">
+        <textBox refId="DisabledProtocolsList">
+          <label>Protocols to block:</label>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

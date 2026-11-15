@@ -1,0 +1,9 @@
+// Example /etc/mannyconnect/policy.json for Linux and macOS (owned by root, mode 644).
+// On Windows use the Group Policy template (MannyConnect.admx) or HKLM\SOFTWARE\Policies\MannyConnect instead.
+{
+  "DisabledProtocols": ["Telnet", "Rlogin", "RAW"],
+  "DisableSavingPasswords": false,
+  "RequireFilePassword": true,
+  "DisableExternalTools": false,
+  "ForcePasteWarning": true
+}

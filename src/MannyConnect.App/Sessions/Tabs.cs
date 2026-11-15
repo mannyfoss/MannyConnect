@@ -1,0 +1,564 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MarcusW.VncClient;
+using Color = Avalonia.Media.Color;
+using MarcusW.VncClient.Protocol.Implementation.Services.Transports;
+using MarcusW.VncClient.Protocol.SecurityTypes;
+using MarcusW.VncClient.Security;
+using Microsoft.Extensions.Logging.Abstractions;
+using MannyConnect.App.ViewModels;
+using MannyConnect.App.Views;
+using MannyConnect.Core.Launching;
+using MannyConnect.Core.Model;
+using SvcSystems.UI.Terminal;
+
+namespace MannyConnect.App.Sessions;
+
+/// <summary>A tab in the main document area.</summary>
+public abstract partial class DocumentTab : ObservableObject
+{
+    protected DocumentTab(MainViewModel owner) => Owner = owner;
+
+    public MainViewModel Owner { get; }
+
+    [ObservableProperty] private string _title = "";
+    [ObservableProperty] private bool _isSelected;
+
+    public virtual string Badge => "";
+    public virtual bool IsHome => false;
+    public virtual bool CanClose => true;
+    public virtual bool IsLive => false;
+    public virtual ConnectionNode? Node => null;
+
+    /// <summary>The control shown when this tab is selected. Created once and reused.</summary>
+    public abstract Control View { get; }
+
+    [RelayCommand]
+    private void Close() => Owner.CloseTab(this);
+
+    [RelayCommand]
+    private void CloseOthers() => Owner.CloseOtherTabs(this);
+
+    public virtual void OnActivated() { }
+    public virtual void OnClosed() { }
+}
+
+/// <summary>Always-present first tab with the connection details, sessions and log.</summary>
+public sealed class HomeTab : DocumentTab
+{
+    private Control? _view;
+
+    public HomeTab(MainViewModel owner) : base(owner) => Title = "Connections";
+
+    public override bool IsHome => true;
+    public override bool CanClose => false;
+    public override Control View => _view ??= new HomeView { DataContext = Owner };
+    public HomeView HomeView => (HomeView)View;
+}
+
+/// <summary>Returns each tab's own view so live sessions keep their state when switching tabs.</summary>
+public sealed class TabViewTemplate : IDataTemplate
+{
+    public static readonly TabViewTemplate Instance = new();
+
+    public Control? Build(object? param)
+    {
+        if (param is not DocumentTab tab) return null;
+        var view = tab.View;
+        view.Bind(Visual.IsVisibleProperty, new Avalonia.Data.Binding(nameof(DocumentTab.IsSelected)) { Source = tab });
+        return view;
+    }
+
+    public bool Match(object? data) => data is DocumentTab;
+}
+
+public enum TabState { Connecting, Connected, Disconnected }
+
+public enum PasteChoice { Cancel, Paste, OneLine }
+
+/// <summary>A tab hosting a live connection (terminal or VNC).</summary>
+public abstract partial class SessionTab : DocumentTab
+{
+    private readonly ConnectionNode _node;
+    private Control? _view;
+    private CancellationTokenSource? _cts;
+
+    protected SessionTab(MainViewModel owner, ConnectionNode node) : base(owner)
+    {
+        _node = node;
+        Title = node.Name;
+    }
+
+    public override ConnectionNode Node => _node;
+    public override string Badge => _node.Badge;
+    public override bool IsLive => State == TabState.Connected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsConnecting), nameof(IsDisconnected), nameof(IsLive))]
+    private TabState _state = TabState.Connecting;
+
+    [ObservableProperty] private string _message = "";
+
+    partial void OnStateChanged(TabState value) => OnTabStateChanged(value);
+
+    /// <summary>Called whenever the tab's state changes.</summary>
+    protected virtual void OnTabStateChanged(TabState state) { }
+
+    public bool IsConnecting => State == TabState.Connecting;
+    public bool IsDisconnected => State == TabState.Disconnected;
+
+    public Session? Session { get; private set; }
+
+    protected abstract string ClientName { get; }
+    protected abstract Control CreateContent();
+    protected abstract Task ConnectCoreAsync(CancellationToken ct);
+    protected abstract void DisconnectCore();
+
+    /// <summary>Optional toolbar shown above the session content.</summary>
+    protected virtual Control? CreateToolbar() => null;
+
+    public override Control View => _view ??= BuildView();
+
+    private Control BuildView()
+    {
+        var content = CreateContent();
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
+
+        if (CreateToolbar() is { } toolbar)
+        {
+            Grid.SetRow(toolbar, 0);
+            grid.Children.Add(toolbar);
+        }
+
+        // Banner shown after a disconnect, keeping the last output visible.
+        var banner = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#40F59E0B")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#80F59E0B")),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(12, 6),
+            [!Visual.IsVisibleProperty] = new Avalonia.Data.Binding(nameof(IsDisconnected)),
+        };
+        var bannerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+        var bannerText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        bannerText.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(Message)));
+        var reconnect = new Button { Content = "Reconnect", Margin = new Thickness(8, 0, 0, 0), Command = ReconnectCommand };
+        reconnect.Classes.Add("accent");
+        var close = new Button { Content = "Close tab", Margin = new Thickness(8, 0, 0, 0), Command = CloseCommand };
+        Grid.SetColumn(reconnect, 1);
+        Grid.SetColumn(close, 2);
+        bannerGrid.Children.Add(bannerText);
+        bannerGrid.Children.Add(reconnect);
+        bannerGrid.Children.Add(close);
+        banner.Child = bannerGrid;
+        Grid.SetRow(banner, 1);
+        grid.Children.Add(banner);
+
+        var host = new Panel();
+        host.Children.Add(content);
+
+        // Card shown while connecting.
+        var card = new Border
+        {
+            Classes = { "card" },
+            Padding = new Thickness(24, 18),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            [!Visual.IsVisibleProperty] = new Avalonia.Data.Binding(nameof(IsConnecting)),
+        };
+        var cardStack = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
+        cardStack.Children.Add(new ProgressBar { IsIndeterminate = true, Width = 220 });
+        var cardText = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center };
+        cardText.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(Message)));
+        cardStack.Children.Add(cardText);
+        var cancel = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Center, Command = CloseCommand };
+        cardStack.Children.Add(cancel);
+        card.Child = cardStack;
+        host.Children.Add(card);
+
+        Grid.SetRow(host, 2);
+        grid.Children.Add(host);
+        grid.DataContext = this;
+        return grid;
+    }
+
+    public async Task ConnectAsync()
+    {
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        State = TabState.Connecting;
+        Message = $"Connecting to {_node.Hostname}:{_node.Port}…";
+
+        var session = new Session(_node, ClientName, () => Owner.CloseTab(this));
+        Session = session;
+        Owner.TrackEmbedded(session);
+        try
+        {
+            _ = View; // make sure the content exists before connecting
+            await ConnectCoreAsync(ct);
+            if (ct.IsCancellationRequested) return;
+            State = TabState.Connected;
+            Message = "";
+            session.SetStatus("Connected");
+            Owner.AddLog("Info", $"Connected to \"{_node.Name}\" ({ClientName}, built-in).");
+            OnActivated();
+        }
+        catch (Exception ex) when (ex is OperationCanceledException || ct.IsCancellationRequested)
+        {
+            SetDisconnected("Connection cancelled.");
+        }
+        catch (Exception ex)
+        {
+            var msg = Friendly(ex);
+            SetDisconnected($"Couldn't connect: {msg}");
+            Owner.AddLog("Error", $"\"{_node.Name}\": {msg}");
+        }
+    }
+
+    protected static string Friendly(Exception ex) => ex switch
+    {
+        System.Net.Sockets.SocketException se => se.SocketErrorCode switch
+        {
+            System.Net.Sockets.SocketError.ConnectionRefused => "the server refused the connection (is the service running on that port?)",
+            System.Net.Sockets.SocketError.HostNotFound or System.Net.Sockets.SocketError.NoData => "host name not found",
+            System.Net.Sockets.SocketError.TimedOut => "timed out",
+            System.Net.Sockets.SocketError.HostUnreachable or System.Net.Sockets.SocketError.NetworkUnreachable when OperatingSystem.IsMacOS()
+                => se.Message + ". If macOS asked whether MannyConnect may find devices on your local network, choose Allow " +
+                   "(System Settings → Privacy & Security → Local Network), then click Reconnect",
+            _ => se.Message,
+        },
+        Renci.SshNet.Common.SshAuthenticationException => "authentication failed (check the user name and password)",
+        Renci.SshNet.Common.SshConnectionException sc when sc.Message.Contains("host key", StringComparison.OrdinalIgnoreCase)
+            => "the host key was not accepted",
+        TimeoutException => "timed out",
+        _ when ex.InnerException is not null && ex.Message.Contains("See inner") => Friendly(ex.InnerException),
+        _ => ex.Message,
+    };
+
+    /// <summary>Called (on any thread) when the remote side goes away.</summary>
+    protected void SetDisconnected(string? reason)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => SetDisconnected(reason));
+            return;
+        }
+        if (State == TabState.Disconnected) return;
+        State = TabState.Disconnected;
+        Message = string.IsNullOrEmpty(reason) ? "Disconnected." : reason;
+        Session?.MarkEnded();
+    }
+
+    [RelayCommand]
+    private async Task Reconnect()
+    {
+        DisconnectCore();
+        Session?.MarkEnded();
+        await ConnectAsync();
+    }
+
+    public override void OnClosed()
+    {
+        _cts?.Cancel();
+        try { DisconnectCore(); } catch (Exception) { }
+        Session?.MarkEnded();
+    }
+}
+
+// ===================================================================================== Terminal
+
+public sealed class TerminalTab : SessionTab
+{
+    private readonly Func<ITerminalBackend> _factory;
+    private readonly AppSettingsView _appearance;
+    private TerminalControl? _terminal;
+    private TerminalControlModel? _model;
+    private ITerminalBackend? _backend;
+
+    public TerminalTab(MainViewModel owner, ConnectionNode node, Func<ITerminalBackend> factory, AppSettingsView appearance)
+        : base(owner, node)
+    {
+        _factory = factory;
+        _appearance = appearance;
+    }
+
+    protected override string ClientName => ProtocolInfo.DisplayName(Node.Protocol);
+
+    protected override Control CreateContent()
+    {
+        _model = new TerminalControlModel(new TerminalOptions
+        {
+            Scrollback = 10000,
+            // A remote program must not read or silently overwrite the local clipboard (OSC 52).
+            ClipboardReadEnabled = false,
+            ClipboardWriteEnabled = false,
+        });
+        _terminal = new TerminalControl
+        {
+            Model = _model,
+            FontFamily = new FontFamily(_appearance.FontFamily),
+            FontSize = _appearance.FontSize,
+            // We handle right-click ourselves (PuTTY style: copy selection, otherwise paste) so pastes go through the guard.
+            RightClickAction = RightClickAction.ContextMenu,
+            Focusable = true,
+        };
+        _model.UserInput += (_, e) => _backend?.Send(e.Data.Span);
+        _model.SizeChanged += (_, e) => _backend?.Resize(e.Cols, e.Rows);
+
+        _terminal.ContextRequested += async (_, e) =>
+        {
+            if (e.HasSelection)
+            {
+                await _terminal.CopySelectionAsync();
+                _model.ClearSelection();
+            }
+            else
+            {
+                await PasteAsync();
+            }
+        };
+
+        // Ctrl+Shift+C / Ctrl+Shift+V and Shift+Insert copy and paste (plain Ctrl+C goes to the remote shell).
+        _terminal.AddHandler(InputElement.KeyDownEvent, async (_, e) =>
+        {
+            if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.C)
+            {
+                e.Handled = true;
+                await _terminal.CopySelectionAsync();
+            }
+            else if ((e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.V) ||
+                     (e.KeyModifiers == KeyModifiers.Shift && e.Key == Key.Insert))
+            {
+                e.Handled = true;
+                await PasteAsync();
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        return new Border { Background = Brushes.Black, Padding = new Thickness(6, 4, 0, 0), Child = _terminal };
+    }
+
+    protected override async Task ConnectCoreAsync(CancellationToken ct)
+    {
+        _backend?.Dispose();
+        var backend = _factory();
+        _backend = backend;
+        backend.DataReceived += data => Dispatcher.UIThread.Post(() => _model?.Feed(data, data.Length));
+        backend.Closed += error =>
+        {
+            if (!ReferenceEquals(_backend, backend)) return;
+            Dispatcher.UIThread.Post(() => _model?.Feed("\r\n\u001b[2m[connection closed]\u001b[0m\r\n"));
+            SetDisconnected(error is null ? "Disconnected." : $"Disconnected: {error}");
+        };
+
+        var cols = Math.Max(_model?.Terminal.Cols ?? 80, 20);
+        var rows = Math.Max(_model?.Terminal.Rows ?? 24, 5);
+        await backend.ConnectAsync(cols, rows, ct);
+        // The view may have been resized while connecting.
+        if (_model is not null) backend.Resize(_model.Terminal.Cols, _model.Terminal.Rows);
+    }
+
+    protected override void DisconnectCore()
+    {
+        var b = _backend;
+        _backend = null;
+        b?.Dispose();
+    }
+
+    public override void OnActivated() =>
+        Dispatcher.UIThread.Post(() => _terminal?.Focus(), DispatcherPriority.Background);
+
+    /// <summary>Pastes the clipboard, asking first when several lines would run one after another.</summary>
+    public async Task PasteAsync()
+    {
+        if (_terminal is null || _model is null || State != TabState.Connected) return;
+        var clipboard = TopLevel.GetTopLevel(_terminal)?.Clipboard;
+        if (clipboard is null) return;
+        string? text;
+        try { text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard); }
+        catch (Exception) { return; }
+        if (string.IsNullOrEmpty(text)) return;
+        text = await GuardPasteAsync(text, _model.Terminal.Engine.BracketedPasteMode);
+        if (text is null) return;
+        _terminal.Paste(text);
+        _terminal.Focus();
+    }
+
+    /// <summary>Applies the paste policy. Returns the text to paste, or null to cancel.</summary>
+    public async Task<string?> GuardPasteAsync(string text, bool bracketed)
+    {
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var trimmed = normalized.TrimEnd('\n');
+        var lines = trimmed.Split('\n');
+
+        if (lines.Length <= 1)
+        {
+            // A single line with a newline at the end would run as soon as it lands.
+            return _appearance.TrimTrailingNewline && !bracketed ? trimmed : text;
+        }
+
+        var ask = _appearance.PasteWarning switch
+        {
+            MannyConnect.Core.Settings.PasteWarning.Always => true,
+            MannyConnect.Core.Settings.PasteWarning.Never => false,
+            _ => !bracketed,
+        };
+        if (!ask) return text;
+
+        var choice = await Owner.ConfirmPasteAsync(Node.Name, lines, bracketed);
+        return choice switch
+        {
+            PasteChoice.Paste => text,
+            PasteChoice.OneLine => string.Join(" ", lines.Select(l => l.Trim()).Where(l => l.Length > 0)),
+            _ => null,
+        };
+    }
+
+    /// <summary>Types text into the session as if the user had typed it.</summary>
+    public void SendText(string text) => _backend?.Send(System.Text.Encoding.UTF8.GetBytes(text));
+}
+
+/// <summary>Terminal appearance taken from settings.</summary>
+public sealed record AppSettingsView(string FontFamily, double FontSize, MannyConnect.Core.Settings.PasteWarning PasteWarning, bool TrimTrailingNewline);
+
+// ===================================================================================== VNC
+
+public sealed class VncTab : SessionTab, IAuthenticationHandler
+{
+    private VncView? _vnc;
+    private RfbConnection? _connection;
+    private Viewbox? _viewbox;
+    private ScrollViewer? _scroller;
+    private Border? _host;
+    private bool _fit;
+
+    public VncTab(MainViewModel owner, ConnectionNode node) : base(owner, node)
+    {
+        _fit = node.Get("VNCSmartSizeMode") != "SmartSNo";
+    }
+
+    protected override string ClientName => "VNC";
+
+    protected override Control CreateContent()
+    {
+        _vnc = new VncView { ViewOnly = Node.Get("VNCViewOnly") == "true" };
+        _viewbox = new Viewbox
+        {
+            Stretch = Node.Get("VNCSmartSizeMode") == "SmartSFree" ? Stretch.Fill : Stretch.Uniform,
+            StretchDirection = StretchDirection.Both,
+        };
+        _scroller = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        };
+        _host = new Border { Background = new SolidColorBrush(Color.Parse("#0B0C0F")) };
+        ApplyScaling();
+        return _host;
+    }
+
+    private void ApplyScaling()
+    {
+        if (_vnc is null || _viewbox is null || _scroller is null || _host is null) return;
+        var host = _host;
+        host.Child = null;
+        _viewbox.Child = null;
+        _scroller.Content = null;
+        if (_fit)
+        {
+            _viewbox.Child = _vnc;
+            host.Child = _viewbox;
+        }
+        else
+        {
+            _scroller.Content = _vnc;
+            host.Child = _scroller;
+        }
+    }
+
+    protected override Control? CreateToolbar()
+    {
+        var bar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(8, 4),
+        };
+        var cad = new Button { Content = "Ctrl+Alt+Del", Padding = new Thickness(10, 3), FontSize = 12 };
+        cad.Click += (_, _) => _vnc?.SendCtrlAltDel();
+        var fit = new ToggleButton { Content = "Fit to window", IsChecked = _fit, Padding = new Thickness(10, 3), FontSize = 12 };
+        fit.IsCheckedChanged += (_, _) =>
+        {
+            _fit = fit.IsChecked == true;
+            ApplyScaling();
+        };
+        bar.Children.Add(cad);
+        bar.Children.Add(fit);
+        if (Node.Get("VNCViewOnly") == "true")
+            bar.Children.Add(new TextBlock { Text = "View only", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(6, 0) });
+        return bar;
+    }
+
+    protected override async Task ConnectCoreAsync(CancellationToken ct)
+    {
+        DisconnectCore();
+        var client = new VncClient(NullLoggerFactory.Instance);
+        var parameters = new ConnectParameters
+        {
+            TransportParameters = new TcpTransportParameters { Host = Node.Hostname.Trim(), Port = Node.Port },
+            AuthenticationHandler = this,
+            InitialRenderTarget = _vnc,
+            ConnectTimeout = TimeSpan.FromSeconds(15),
+            MaxReconnectAttempts = 0,
+        };
+        var connection = await client.ConnectAsync(parameters, ct);
+        _connection = connection;
+        if (_vnc is not null) _vnc.Connection = connection;
+        connection.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(RfbConnection.ConnectionState)) return;
+            if (connection.ConnectionState is ConnectionState.Closed or ConnectionState.Interrupted or ConnectionState.ReconnectFailed)
+                SetDisconnected(connection.InterruptionCause is { } cause ? $"Disconnected: {Friendly(cause)}" : "Disconnected.");
+        };
+    }
+
+    public async Task<TInput> ProvideAuthenticationInputAsync<TInput>(RfbConnection connection, ISecurityType securityType,
+        IAuthenticationInputRequest<TInput> request) where TInput : class, IAuthenticationInput
+    {
+        if (typeof(TInput) == typeof(PasswordAuthenticationInput))
+        {
+            var password = Node.Password;
+            if (string.IsNullOrEmpty(password))
+            {
+                password = await Dispatcher.UIThread.InvokeAsync(() =>
+                    Owner.AskTextAsync($"VNC password for {Node.Name}", $"{Node.Hostname} requires a password:", secret: true));
+                if (password is null) throw new OperationCanceledException();
+            }
+            return (TInput)(IAuthenticationInput)new PasswordAuthenticationInput(password);
+        }
+        throw new InvalidOperationException("This VNC server needs an authentication method that isn't supported.");
+    }
+
+    protected override void DisconnectCore()
+    {
+        var c = _connection;
+        _connection = null;
+        if (_vnc is not null) _vnc.Connection = null;
+        if (c is not null) _ = Task.Run(async () =>
+        {
+            try { await c.CloseAsync(); } catch (Exception) { }
+            c.Dispose();
+        });
+    }
+
+    public override void OnActivated() =>
+        Dispatcher.UIThread.Post(() => _vnc?.Focus(), DispatcherPriority.Background);
+}

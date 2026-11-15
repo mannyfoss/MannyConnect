@@ -1,0 +1,266 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MannyConnect.App.ViewModels"
+             xmlns:app="using:MannyConnect.App"
+             x:Class="MannyConnect.App.Views.HomeView">
+        <DockPanel Classes="homeroot">
+          <Border DockPanel.Dock="Top" IsVisible="{Binding ShowUnprotectedWarning}" Margin="0,0,0,8" Padding="12,6" CornerRadius="8"
+                  Background="#33F59E0B" BorderBrush="#80F59E0B" BorderThickness="1">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <PathIcon Data="{StaticResource IconLock}" Width="14" Height="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
+                         Text="Saved passwords in this file are protected only by mRemoteNG's well-known default key. Set a file password so they're properly encrypted." />
+              <Button Grid.Column="2" Content="Set password…" Margin="10,0,0,0" Command="{Binding SetFilePasswordCommand}" />
+            </Grid>
+          </Border>
+
+          <!-- Header card -->
+          <Border DockPanel.Dock="Top" Classes="card header" IsVisible="{Binding HasSelection}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Panel Classes="headericon" VerticalAlignment="Center">
+                <Border CornerRadius="12" IsVisible="{Binding !SelectedNode.IsFolder}"
+                        Background="{Binding SelectedNode.Badge, Converter={x:Static app:BadgeBrushConverter.Instance}}">
+                  <TextBlock Text="{Binding SelectedNode.Badge}" Foreground="White" FontWeight="Bold" FontSize="13"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border CornerRadius="12" Background="#33E8A33D" IsVisible="{Binding SelectedNode.IsFolder}">
+                  <PathIcon Data="{StaticResource IconFolder}" Width="26" Height="26" Foreground="#E8A33D" />
+                </Border>
+              </Panel>
+              <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center" Spacing="1">
+                <TextBox x:Name="NameBox" Classes="title" AutomationProperties.Name="Connection name" Text="{Binding SelectedNode.Name}" FontWeight="SemiBold"
+                         BorderThickness="0" Background="Transparent" Padding="0" MinHeight="0"
+                         ToolTip.Tip="Click to rename (F2)" />
+                <TextBlock Classes="muted" Text="{Binding SelectedNode.Subtitle}" />
+                <TextBlock Classes="muted" FontSize="11" Text="{Binding SelectedNode.Path}" Opacity="0.8" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="accent" Command="{Binding ConnectCommand}" Padding="16,8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" />
+                    <TextBlock Text="Connect" IsVisible="{Binding IsConnectionSelected}" />
+                    <TextBlock Text="Connect all" IsVisible="{Binding SelectedNode.IsFolder}" />
+                  </StackPanel>
+                </Button>
+                <Button CornerRadius="6" Padding="10,8" ToolTip.Tip="More actions" AutomationProperties.Name="More actions">
+                  <TextBlock Text="•••" FontWeight="Bold" />
+                  <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                      <MenuItem Header="Copy host name" Command="{Binding CopyHostnameCommand}" />
+                      <MenuItem Header="Copy user name" Command="{Binding CopyUsernameCommand}" />
+                      <MenuItem Header="Copy password" Command="{Binding CopyPasswordCommand}" />
+                      <MenuItem Header="Wake on LAN" Command="{Binding WakeOnLanCommand}" />
+                      <Separator />
+                      <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" />
+                      <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <TabControl Classes="panel" SelectedIndex="{Binding SelectedTabIndex}" Margin="0,8,0,0" Padding="0,8,0,0">
+
+            <!-- Properties -->
+            <TabItem>
+              <TabItem.Header><TextBlock Text="Properties" /></TabItem.Header>
+              <Panel>
+                <!-- Welcome / empty state -->
+                <ScrollViewer IsVisible="{Binding ShowWelcome}">
+                  <StackPanel MaxWidth="640" Margin="24,24" Spacing="18" HorizontalAlignment="Center">
+                    <Image Source="/Assets/MannyConnect.png" Width="72" Height="72" HorizontalAlignment="Left" />
+                    <TextBlock Classes="h1" Text="Welcome to MannyConnect" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="14"
+                               Text="Your RDP, SSH, VNC, Telnet and web connections in one place, with the folders, inheritance and encrypted passwords you know from mRemoteNG." />
+
+                    <Border Classes="card" Padding="18" IsVisible="{Binding MRemoteNgFileExists}">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4">
+                          <TextBlock FontWeight="SemiBold" Text="Found your mRemoteNG connections" />
+                          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding MRemoteNgFilePath}" />
+                          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                     Text="MannyConnect reads and writes the same file format. A .backup copy is made before the first save." />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="accent" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Command="{Binding OpenMRemoteNgCommand}" Content="Open them" />
+                      </Grid>
+                    </Border>
+
+                    <WrapPanel>
+                      <Button Classes="accent" Margin="0,0,8,8" Command="{Binding NewConnectionCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" />
+                          <TextBlock Text="New connection" />
+                        </StackPanel>
+                      </Button>
+                      <Button Margin="0,0,8,8" Command="{Binding NewFolderCommand}" CornerRadius="6" Padding="14,7">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <PathIcon Data="{StaticResource IconFolderPlus}" Width="14" Height="14" />
+                          <TextBlock Text="New folder" />
+                        </StackPanel>
+                      </Button>
+                      <Button Margin="0,0,8,8" Command="{Binding OpenFileCommand}" CornerRadius="6" Padding="14,7">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <PathIcon Data="{StaticResource IconOpen}" Width="14" Height="14" />
+                          <TextBlock Text="Open a connections file…" />
+                        </StackPanel>
+                      </Button>
+                      <Button Margin="0,0,8,8" Command="{Binding ImportFileCommand}" CornerRadius="6" Padding="14,7">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" />
+                          <TextBlock Text="Import…" />
+                        </StackPanel>
+                      </Button>
+                    </WrapPanel>
+
+                    <Border Classes="card" Padding="18">
+                      <StackPanel Spacing="6">
+                        <TextBlock FontWeight="SemiBold" Text="Tips" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• Double-click a connection, or select it and press Enter, to connect." />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• Drag connections onto folders to organise them. Folders can pass user names, passwords and settings down to everything inside." />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• Click the link icon next to a property to inherit it from the parent folder." />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• Quick connect (top right) takes user@host:port." />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• Ctrl+F searches, F2 renames, Ctrl+D duplicates." />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+
+              <DockPanel IsVisible="{Binding HasSelection}">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="2,0,2,10">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconLink}" Width="12" Height="12" Opacity="0.6" />
+                    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                               Text="{Binding PropertiesHint}" />
+                  </StackPanel>
+                  <CheckBox Grid.Column="1" Content="Show all properties" IsChecked="{Binding ShowAllProperties}"
+                            IsVisible="{Binding IsConnectionSelected}" />
+                </Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding PropertyGroups}" Margin="0,0,12,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Classes="card group">
+                          <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Grid Classes="proprow" ColumnDefinitions="210,*,Auto">
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                               ToolTip.Tip="{Binding Help}" Margin="0,0,12,0" />
+                                    <ContentControl Grid.Column="1" Content="{Binding}" VerticalAlignment="Center"
+                                                    HorizontalContentAlignment="Stretch" />
+                                    <ToggleButton Grid.Column="2" Classes="inherit" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding InheritTip}"
+                                                  IsChecked="{Binding IsInherited}" IsVisible="{Binding CanInherit}"
+                                                  ToolTip.Tip="{Binding InheritTip}">
+                                      <PathIcon Data="{StaticResource IconLink}" Width="14" Height="14" />
+                                    </ToggleButton>
+                                    <Border Grid.Column="2" Width="32" IsVisible="{Binding !CanInherit}" />
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
+              </Panel>
+            </TabItem>
+
+            <!-- Sessions -->
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="Sessions" VerticalAlignment="Center" />
+                  <Border Width="26" Height="18" CornerRadius="9" Background="{DynamicResource PanelBorder}" VerticalAlignment="Center"
+                          Opacity="{Binding RunningSessionCount, Converter={x:Static app:CountOpacityConverter.Instance}}">
+                    <TextBlock Text="{Binding RunningSessionCount}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </StackPanel>
+              </TabItem.Header>
+              <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="2,0,2,10">
+                  <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                             Text="Sessions open in each protocol's own client window (mstsc, FreeRDP, PuTTY, ssh, VNC viewer…)." />
+                  <Button Grid.Column="1" Content="Clear ended" Command="{Binding ClearEndedSessionsCommand}" CornerRadius="6" />
+                </Grid>
+                <Panel>
+                  <TextBlock Classes="muted" Text="No sessions yet. Double-click a connection to start one."
+                             HorizontalAlignment="Center" VerticalAlignment="Center"
+                             IsVisible="{Binding !HasSessions}" />
+                  <ListBox ItemsSource="{Binding Sessions}" Background="Transparent">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,4">
+                          <Ellipse Width="9" Height="9" VerticalAlignment="Center" Margin="2,0,10,0"
+                                   Fill="{Binding IsRunning, Converter={x:Static app:StatusBrushConverter.Instance}}" />
+                          <Border Grid.Column="1" Classes="badge"
+                                  Background="{Binding Badge, Converter={x:Static app:BadgeBrushConverter.Instance}}">
+                            <TextBlock Text="{Binding Badge}" />
+                          </Border>
+                          <StackPanel Grid.Column="2" Margin="12,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Classes="muted" FontSize="12" Text="{Binding Target}" />
+                              <TextBlock Classes="muted" FontSize="12" Text="·" />
+                              <TextBlock Classes="muted" FontSize="12" Text="{Binding ClientName}" />
+                              <TextBlock Classes="muted" FontSize="12" Text="·" />
+                              <TextBlock Classes="muted" FontSize="12" Text="{Binding Status}" />
+                              <TextBlock Classes="muted" FontSize="12" Text="·" IsVisible="{Binding IsRunning}" />
+                              <TextBlock Classes="muted" FontSize="12" Text="{Binding Duration}" IsVisible="{Binding IsRunning}" />
+                            </StackPanel>
+                          </StackPanel>
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Classes="icon" ToolTip.Tip="Reconnect" AutomationProperties.Name="Reconnect"
+                                    Command="{Binding $parent[ListBox].DataContext.ReconnectCommand}" CommandParameter="{Binding}">
+                              <PathIcon Data="{StaticResource IconRefresh}" />
+                            </Button>
+                            <Button Classes="icon" ToolTip.Tip="Close session" AutomationProperties.Name="Close session" IsVisible="{Binding CanClose}"
+                                    Command="{Binding $parent[ListBox].DataContext.CloseSessionCommand}" CommandParameter="{Binding}">
+                              <PathIcon Data="{StaticResource IconClose}" />
+                            </Button>
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Panel>
+              </DockPanel>
+            </TabItem>
+
+            <!-- Log -->
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="Log" VerticalAlignment="Center" />
+                  <Border Width="26" Height="18" CornerRadius="9" Background="{DynamicResource PanelBorder}" VerticalAlignment="Center"
+                          Opacity="{Binding LogCount, Converter={x:Static app:CountOpacityConverter.Instance}}">
+                    <TextBlock Text="{Binding LogCount}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </StackPanel>
+              </TabItem.Header>
+              <DockPanel>
+                <Button DockPanel.Dock="Top" HorizontalAlignment="Right" Content="Clear" Margin="0,0,2,8"
+                        Command="{Binding ClearLogCommand}" CornerRadius="6" />
+                <ListBox ItemsSource="{Binding LogEntries}" Background="Transparent">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="Auto,Auto,*">
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Time}" Margin="0,0,10,0" FontFamily="Consolas,Menlo,monospace" />
+                        <Border Grid.Column="1" Width="4" CornerRadius="2" Margin="0,1,10,1"
+                                Background="{Binding Level, Converter={x:Static app:LogLevelBrushConverter.Instance}}" />
+                        <SelectableTextBlock Grid.Column="2" FontSize="12" Text="{Binding Message}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+            </TabItem>
+          </TabControl>
+        </DockPanel>
+</UserControl>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MannyConnect per-machine MSI (for SCCM / Intune / Group Policy deployment).
+  Silent install:   msiexec /i MannyConnect.msi /qn
+  Silent uninstall: msiexec /x MannyConnect.msi /qn
+  Built with wixl (msitools) or WiX 3: see build-msi.sh / README.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="MannyConnect" Language="1033" Version="$(var.Version)" Manufacturer="MannyConnect"
+           UpgradeCode="6B3D2F0A-8E64-4C1B-9B2C-4D7E2A1F0C55">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Description="MannyConnect remote connections manager" Comments="Compatible with mRemoteNG connection files" />
+    <Media Id="1" Cabinet="mannyconnect.cab" EmbedCab="yes" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of MannyConnect is already installed." />
+
+    <Icon Id="MannyConnectIcon" SourceFile="$(var.SourceDir)/MannyConnect.ico" />
+    <Property Id="ARPPRODUCTICON" Value="MannyConnectIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="MannyConnect">
+          <Component Id="MainExecutable" Guid="2E1A6C55-5F0B-4E0D-8C3B-1A2B3C4D5E61" Win64="yes">
+            <File Id="MannyConnectExe" Name="MannyConnect.exe" Source="$(var.SourceDir)/MannyConnect.exe" KeyPath="yes" />
+          </Component>
+          <Component Id="Docs" Guid="2E1A6C55-5F0B-4E0D-8C3B-1A2B3C4D5E62" Win64="yes">
+            <File Id="License" Name="LICENSE.txt" Source="$(var.SourceDir)/LICENSE.txt" KeyPath="yes" />
+            <File Id="Readme" Name="README.md" Source="$(var.SourceDir)/README.md" />
+            <File Id="SecurityDoc" Name="SECURITY-AND-PRIVACY.md" Source="$(var.SourceDir)/SECURITY-AND-PRIVACY.md" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenuShortcut" Guid="2E1A6C55-5F0B-4E0D-8C3B-1A2B3C4D5E63" Win64="yes">
+          <Shortcut Id="MannyConnectShortcut" Name="MannyConnect" Description="Remote connections manager"
+                    Target="[INSTALLDIR]MannyConnect.exe" WorkingDirectory="INSTALLDIR" Icon="MannyConnectIcon" />
+          <RegistryValue Root="HKLM" Key="Software\MannyConnect" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="MannyConnect" Level="1">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="Docs" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Product>
+</Wix>

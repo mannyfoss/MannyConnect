@@ -1,0 +1,201 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:MannyConnect.App"
+             xmlns:terminal="using:SvcSystems.UI.Terminal"
+             x:Class="MannyConnect.App.App"
+             RequestedThemeVariant="Default"
+             Name="MannyConnect">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AppBackground" Color="#F3F4F7" />
+          <SolidColorBrush x:Key="PanelBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SidebarBackground" Color="#EBEDF2" />
+          <SolidColorBrush x:Key="PanelBorder" Color="#DDE1E8" />
+          <SolidColorBrush x:Key="MutedText" Color="#626B7A" />
+          <SolidColorBrush x:Key="RowHover" Color="#F0F3F9" />
+          <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AppBackground" Color="#16181D" />
+          <SolidColorBrush x:Key="PanelBackground" Color="#1E2128" />
+          <SolidColorBrush x:Key="SidebarBackground" Color="#1A1C22" />
+          <SolidColorBrush x:Key="PanelBorder" Color="#2C303A" />
+          <SolidColorBrush x:Key="MutedText" Color="#9AA3B2" />
+          <SolidColorBrush x:Key="RowHover" Color="#262A33" />
+          <SolidColorBrush x:Key="CardBackground" Color="#23262E" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+
+      <!-- Terminal palette (first 16 ANSI colours, VS Code dark style) -->
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor0" Color="#000000" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor1" Color="#CD3131" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor2" Color="#0DBC79" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor3" Color="#E5E510" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor4" Color="#2472C8" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor5" Color="#BC3FBC" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor6" Color="#11A8CD" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor7" Color="#E5E5E5" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor8" Color="#666666" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor9" Color="#F14C4C" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor10" Color="#23D18B" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor11" Color="#F5F543" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor12" Color="#3B8EEA" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor13" Color="#D670D6" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor14" Color="#29B8DB" />
+      <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor15" Color="#FFFFFF" />
+
+      <!-- Material Design Icons (Apache 2.0) -->
+      <StreamGeometry x:Key="IconFolder">M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z</StreamGeometry>
+      <StreamGeometry x:Key="IconFolderPlus">M10,4L12,6H20A2,2 0 0,1 22,8V18A2,2 0 0,1 20,20H4C2.89,20 2,19.1 2,18V6C2,4.89 2.89,4 4,4H10M15,9V12H12V14H15V17H17V14H20V12H17V9H15Z</StreamGeometry>
+      <StreamGeometry x:Key="IconPlus">M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z</StreamGeometry>
+      <StreamGeometry x:Key="IconDelete">M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z</StreamGeometry>
+      <StreamGeometry x:Key="IconCopy">M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z</StreamGeometry>
+      <StreamGeometry x:Key="IconPlay">M8,5.14V19.14L19,12.14L8,5.14Z</StreamGeometry>
+      <StreamGeometry x:Key="IconSearch">M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z</StreamGeometry>
+      <StreamGeometry x:Key="IconLink">M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76V7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.88C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.12,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24V16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.65L5.64,14.12C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.88,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z</StreamGeometry>
+      <StreamGeometry x:Key="IconBolt">M11,15H6L13,1V9H18L11,23V15Z</StreamGeometry>
+      <StreamGeometry x:Key="IconMonitor">M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z</StreamGeometry>
+      <StreamGeometry x:Key="IconClose">M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z</StreamGeometry>
+      <StreamGeometry x:Key="IconSave">M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z</StreamGeometry>
+      <StreamGeometry x:Key="IconLock">M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z</StreamGeometry>
+      <StreamGeometry x:Key="IconOpen">M19,20H4C2.89,20 2,19.1 2,18V6C2,4.89 2.89,4 4,4H10L12,6H19A2,2 0 0,1 21,8H21L4,8V18L6.14,10H23.21L20.93,18.5C20.7,19.37 19.92,20 19,20Z</StreamGeometry>
+      <StreamGeometry x:Key="IconArrowLeft">M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z</StreamGeometry>
+      <StreamGeometry x:Key="IconArrowRight">M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z</StreamGeometry>
+      <StreamGeometry x:Key="IconOpenExternal">M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z</StreamGeometry>
+      <StreamGeometry x:Key="IconAccount">M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z</StreamGeometry>
+      <StreamGeometry x:Key="IconKey">M7,14A2,2 0 0,1 5,12A2,2 0 0,1 7,10A2,2 0 0,1 9,12A2,2 0 0,1 7,14M12.65,10C11.83,7.67 9.61,6 7,6A6,6 0 0,0 1,12A6,6 0 0,0 7,18C9.61,18 11.83,16.33 12.65,14H17V18H21V14H23V10H12.65Z</StreamGeometry>
+      <StreamGeometry x:Key="IconAlert">M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z</StreamGeometry>
+      <StreamGeometry x:Key="IconRefresh">M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z</StreamGeometry>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <terminal:TerminalTheme />
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{DynamicResource AppBackground}" />
+    </Style>
+
+    <!-- Flat icon buttons -->
+    <Style Selector="Button.icon">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.icon PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+    </Style>
+
+    <Style Selector="Button.accent">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="14,7" />
+    </Style>
+
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+    </Style>
+
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="26" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Protocol badge -->
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="5,1" />
+      <Setter Property="MinWidth" Value="36" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge TextBlock">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Inherit toggle: shows a link icon, highlighted when on -->
+    <Style Selector="ToggleButton.inherit">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="5" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="ToggleButton.inherit:checked">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="ToggleButton.inherit:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SystemAccentColor}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <!-- ===== Sizes (Standard), with Compact overrides when the window has the "compact" class ===== -->
+    <Style Selector="TreeViewItem"><Setter Property="MinHeight" Value="40" /></Style>
+    <Style Selector="TextBlock.sub"><Setter Property="FontSize" Value="11" /></Style>
+    <Style Selector="DockPanel.homeroot"><Setter Property="Margin" Value="20,12,20,12" /></Style>
+    <Style Selector="Border.header"><Setter Property="Padding" Value="16,14" /></Style>
+    <Style Selector="Panel.headericon"><Setter Property="Width" Value="52" /><Setter Property="Height" Value="52" /></Style>
+    <Style Selector="TextBox.title"><Setter Property="FontSize" Value="20" /></Style>
+    <Style Selector="Border.group"><Setter Property="Padding" Value="18,12" /><Setter Property="Margin" Value="0,0,0,12" /></Style>
+    <Style Selector="Grid.proprow"><Setter Property="MinHeight" Value="34" /><Setter Property="Margin" Value="0,4" /></Style>
+
+
+    <!-- Document tabs (Connections + sessions) -->
+    <Style Selector="TabStrip.docs TabStripItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Padding" Value="12,0,6,0" />
+    </Style>
+    <Style Selector="TabStrip.docs">
+      <Setter Property="Margin" Value="8,2,0,0" />
+    </Style>
+    <Style Selector="Button.tabclose">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Opacity" Value="0.55" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tabclose:pointerover">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <Style Selector="TabControl.panel TabItem">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <!-- Compact overrides: must come after the base styles -->
+    <Style Selector="Window.compact"><Setter Property="FontSize" Value="12.5" /></Style>
+    <Style Selector="Window.compact TreeViewItem"><Setter Property="MinHeight" Value="30" /></Style>
+    <Style Selector="Window.compact TextBlock.sub"><Setter Property="FontSize" Value="10" /></Style>
+    <Style Selector="Window.compact DockPanel.homeroot"><Setter Property="Margin" Value="12,8,12,8" /></Style>
+    <Style Selector="Window.compact Border.header"><Setter Property="Padding" Value="12,8" /></Style>
+    <Style Selector="Window.compact Panel.headericon"><Setter Property="Width" Value="38" /><Setter Property="Height" Value="38" /></Style>
+    <Style Selector="Window.compact TextBox.title"><Setter Property="FontSize" Value="16" /></Style>
+    <Style Selector="Window.compact TextBlock.h1"><Setter Property="FontSize" Value="18" /></Style>
+    <Style Selector="Window.compact Border.group"><Setter Property="Padding" Value="12,6" /><Setter Property="Margin" Value="0,0,0,8" /></Style>
+    <Style Selector="Window.compact Grid.proprow"><Setter Property="MinHeight" Value="28" /><Setter Property="Margin" Value="0,1" /></Style>
+    <Style Selector="Window.compact TabStrip.docs TabStripItem"><Setter Property="MinHeight" Value="30" /><Setter Property="FontSize" Value="12.5" /></Style>
+    <Style Selector="Window.compact TabControl.panel TabItem"><Setter Property="MinHeight" Value="30" /><Setter Property="FontSize" Value="13" /></Style>
+    <Style Selector="Window.compact Button.accent"><Setter Property="Padding" Value="10,4" /></Style>
+    <Style Selector="Window.compact Border.badge"><Setter Property="MinWidth" Value="30" /></Style>
+  </Application.Styles>
+</Application>
