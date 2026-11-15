@@ -264,6 +264,9 @@
                 <StackPanel.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="Reconnect" Command="{Binding ReconnectCommand}" IsVisible="{Binding !IsHome}" />
+                    <MenuItem Header="Save output…" Command="{Binding SaveOutputCommand}" IsVisible="{Binding CanSaveOutput}" />
+                    <MenuItem Header="Save screenshot…" Command="{Binding SaveScreenshotCommand}" IsVisible="{Binding !IsHome}" />
+                    <MenuItem Header="Copy screenshot" Command="{Binding CopyScreenshotCommand}" IsVisible="{Binding !IsHome}" />
                     <MenuItem Header="Close" Command="{Binding CloseCommand}" IsVisible="{Binding CanClose}" />
                     <MenuItem Header="Close other tabs" Command="{Binding CloseOthersCommand}" />
                   </ContextMenu>

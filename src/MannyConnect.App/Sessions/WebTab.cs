@@ -47,6 +47,8 @@ public sealed class WebTab : SessionTab
 
     protected override string ClientName => "built-in browser";
 
+    protected override bool CapturesFromScreen => true;
+
     /// <summary>True when this computer has a web engine MannyConnect can embed.</summary>
     public static bool IsSupported
     {
@@ -157,6 +159,7 @@ public sealed class WebTab : SessionTab
         if (!string.IsNullOrEmpty(Node.Password))
             right.Children.Add(IconButton("IconKey", "Copy password (clears from the clipboard after 30 seconds)", () => Owner.CopyPasswordCommand.Execute(Node)));
         right.Children.Add(IconButton("IconOpenExternal", "Open in your default browser", OpenExternally));
+        right.Children.Add(ActionButtons());
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,*,Auto"), Margin = new Thickness(6, 4) };
         Control[] cells = [_back, _forward, reload, _security, _address, right];

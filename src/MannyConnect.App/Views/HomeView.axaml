@@ -248,8 +248,10 @@
                 </StackPanel>
               </TabItem.Header>
               <DockPanel>
-                <Button DockPanel.Dock="Top" HorizontalAlignment="Right" Content="Clear" Margin="0,0,2,8"
-                        Command="{Binding ClearLogCommand}" CornerRadius="6" />
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,0,2,8">
+                  <Button Content="Save log…" Command="{Binding SaveLogCommand}" CornerRadius="6" />
+                  <Button Content="Clear" Command="{Binding ClearLogCommand}" CornerRadius="6" />
+                </StackPanel>
                 <ListBox ItemsSource="{Binding LogEntries}" Background="Transparent">
                   <ListBox.ItemTemplate>
                     <DataTemplate>

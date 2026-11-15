@@ -15,7 +15,7 @@ mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sess
 **Windows, no install:** run `MannyConnect.exe` (self-contained, no .NET install needed).
 
 **Windows, managed deployment:** `MannyConnect-<version>-x64.msi` installs per-machine to Program Files.
-Install silently with `msiexec /i MannyConnect-0.5.0-x64.msi /qn`. Build it with `installer/build-msi.sh`
+Install silently with `msiexec /i MannyConnect-0.5.1-x64.msi /qn`. Build it with `installer/build-msi.sh`
 (wixl/msitools) or with WiX 3 from `installer/MannyConnect.wxs`.
 
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
@@ -56,6 +56,17 @@ self-contained single-file app to `publish/<platform>/`. Add `-All` / `--all` to
 | **Protocols** | RDP, SSH v1/v2, Telnet, rlogin, raw, VNC, HTTP/HTTPS, Citrix ICA and External Apps. |
 | **External tools** | Same `%HOSTNAME%`, `%USERNAME%`, `%PASSWORD%`… variables as mRemoteNG; your existing `extApps.xml` tools are imported automatically on Windows. Pre/post-connection tools are supported. |
 | **Extras** | Wake-on-LAN, copy host/user/password (the clipboard clears after 30 s), sort, duplicate, connect to a whole folder. |
+
+### Saving output and screenshots
+
+* **Terminal tabs (SSH, Telnet, raw):** the 📄 button saves the session's scrollback (up to 10,000 lines) as a
+  plain-text file, with a header naming the connection and time, which is handy for change records or switch
+  configs.
+* **Every session tab:** screenshot buttons copy the tab to the clipboard or save it as a PNG. They're also in
+  the tab's right-click menu, which is the only place for RDP tabs. Terminal and VNC tabs are drawn by
+  MannyConnect, so they're captured exactly. RDP and web tabs are copied from the screen; on macOS the first
+  screenshot asks for Screen Recording permission.
+* **The Log tab** has *Save log…*.
 
 ### How sessions open
 

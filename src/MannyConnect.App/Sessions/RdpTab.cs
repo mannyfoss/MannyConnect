@@ -35,6 +35,8 @@ public sealed class RdpTab : SessionTab
 #endif
     }
 
+    protected override bool CapturesFromScreen => true;
+
 #if WINDOWS
     private WindowsRdpHost? _win;
     protected override string ClientName => "Microsoft RDP";
@@ -273,6 +275,42 @@ public static class X11
     [DllImport(Lib)] private static extern int XFlush(nint display);
     [DllImport(Lib)] private static extern int XSync(nint display, bool discard);
     [DllImport(Lib)] private static extern int XGetInputFocus(nint display, out nint focus, out int revertTo);
+    [DllImport(Lib)] private static extern nint XDefaultRootWindow(nint display);
+    [DllImport(Lib)] private static extern nint XGetImage(nint display, nint drawable, int x, int y, uint width, uint height, nuint planeMask, int format);
+    [DllImport(Lib)] private static extern int XDestroyImage(nint image);
+
+    /// <summary>
+    /// Copies a screen area (device pixels) as 32-bit BGRA rows. Used for screenshots of tabs showing another
+    /// program's window (embedded FreeRDP, the web engine), which Avalonia can't render itself.
+    /// </summary>
+    public static byte[]? CaptureScreen(int x, int y, int width, int height, out int stride)
+    {
+        stride = 0;
+        lock (Lock)
+        {
+            var d = Display;
+            if (d == 0) return null;
+            var image = XGetImage(d, XDefaultRootWindow(d), x, y, (uint)width, (uint)height, nuint.MaxValue, 2 /* ZPixmap */);
+            if (image == 0) return null;
+            try
+            {
+                // struct XImage (64-bit): width, height, xoffset, format (4 ints), char *data, byte_order, bitmap_unit,
+                // bitmap_bit_order, bitmap_pad, depth, bytes_per_line, bits_per_pixel, ...
+                var data = Marshal.ReadIntPtr(image, 16);
+                var bytesPerLine = Marshal.ReadInt32(image, 44);
+                var bitsPerPixel = Marshal.ReadInt32(image, 48);
+                if (bitsPerPixel != 32 || data == 0) return null;
+                var bytes = new byte[bytesPerLine * height];
+                Marshal.Copy(data, bytes, 0, bytes.Length);
+                stride = bytesPerLine;
+                return bytes;
+            }
+            finally
+            {
+                XDestroyImage(image);
+            }
+        }
+    }
 
     public static bool IsAvailable
     {

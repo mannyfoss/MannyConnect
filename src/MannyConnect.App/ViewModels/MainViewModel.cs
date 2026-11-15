@@ -371,7 +371,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
                 AddLog("Warning", $"{file.UnreadableSecrets} saved password(s) in this file couldn't be decrypted (damaged or changed outside MannyConnect) and were left empty.");
             if (ShowUnprotectedWarning)
                 AddLog("Warning", "This file contains saved passwords but has no file password. Without one, the passwords are " +
-                                  "encrypted with mRemoteNG's publicly known default key. Set one in File → Password protection.");
+                                  "encrypted with mRemoteNG's publicly known default key. Convert the file to MannyConnect format (File → Convert…) or set a file password.");
             StatusText = "Ready";
         }
         catch (PasswordCancelledException)
@@ -509,6 +509,39 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         new("MannyConnect file, stronger encryption (*.mcxml)") { Patterns = new[] { "*.mcxml" } };
     private static readonly FilePickerFileType MRemoteNgFileType =
         new("mRemoteNG connection file (*.xml)") { Patterns = new[] { "*.xml" } };
+
+    /// <summary>A save dialog for other file types (session output, screenshots, the log).</summary>
+    public async Task<string?> PickSaveFileAsync(string title, string suggestedName, FilePickerFileType type)
+    {
+        if (_window is null) return null;
+        var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = Path.GetExtension(suggestedName).TrimStart('.'),
+            ShowOverwritePrompt = true,
+            FileTypeChoices = new[] { type },
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    [RelayCommand]
+    private async Task SaveLog()
+    {
+        var path = await PickSaveFileAsync("Save log", $"MannyConnect log {DateTime.Now:yyyy-MM-dd HHmmss}.txt",
+            new FilePickerFileType("Text file (*.txt)") { Patterns = new[] { "*.txt", "*.log" } });
+        if (path is null) return;
+        var lines = LogEntries.Reverse().Select(e => $"{e.Time}  {e.Level,-7}  {e.Message}");
+        try
+        {
+            await System.IO.File.WriteAllLinesAsync(path, new[] { $"# MannyConnect {CurrentVersion.ToString(3)} log, saved {DateTime.Now:yyyy-MM-dd HH:mm:ss}", "" }.Concat(lines));
+            StatusText = $"Saved log to {Path.GetFileName(path)}";
+        }
+        catch (Exception ex)
+        {
+            await ShowErrorAsync("Couldn't save the log", ex.Message);
+        }
+    }
 
     private async Task<string?> PickSaveFileAsync(string title, string suggestedName)
     {

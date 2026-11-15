@@ -127,9 +127,12 @@ public abstract partial class SessionTab : DocumentTab
 
     public override Control View => _view ??= BuildView();
 
+    private Control? _content;
+
     private Control BuildView()
     {
         var content = CreateContent();
+        _content = content;
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
 
         if (CreateToolbar() is { } toolbar)
@@ -258,6 +261,114 @@ public abstract partial class SessionTab : DocumentTab
         Session?.MarkEnded();
     }
 
+    // ------------------------------------------------------------------------------ save output / screenshots
+
+    /// <summary>True for text sessions whose output can be saved as a text file.</summary>
+    public virtual bool CanSaveOutput => false;
+
+    /// <summary>The session's text output (scrollback), for text sessions.</summary>
+    protected virtual string? GetOutputText() => null;
+
+    /// <summary>True when the tab shows another program's window, so screenshots are taken from the screen.</summary>
+    protected virtual bool CapturesFromScreen => false;
+
+    private string FileStem => string.Concat($"{Node.Name} {DateTime.Now:yyyy-MM-dd HHmmss}".Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
+    [RelayCommand]
+    private async Task SaveOutput()
+    {
+        var text = GetOutputText();
+        if (text is null) return;
+        var header = $"# {Node.Name} ({Node.Hostname}:{Node.Port}, {ProtocolInfo.DisplayName(Node.Protocol)}) - saved by MannyConnect {DateTime.Now:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}";
+        var path = await Owner.PickSaveFileAsync("Save session output", FileStem + ".txt",
+            new Avalonia.Platform.Storage.FilePickerFileType("Text file (*.txt)") { Patterns = new[] { "*.txt", "*.log" } });
+        if (path is null) return;
+        try
+        {
+            await File.WriteAllTextAsync(path, header + Environment.NewLine + text, new System.Text.UTF8Encoding(false));
+            Owner.StatusText = $"Saved output to {Path.GetFileName(path)}";
+            Owner.AddLog("Info", $"\"{Node.Name}\": saved session output to {path}.");
+        }
+        catch (Exception ex)
+        {
+            Owner.AddLog("Error", $"Couldn't save the output: {ex.Message}");
+            Owner.StatusText = "Saving failed – see Log";
+        }
+    }
+
+    private async Task<Avalonia.Media.Imaging.Bitmap?> CaptureAsync()
+    {
+        if (_content is null || !_content.IsVisible) return null;
+        try
+        {
+            if (!CapturesFromScreen) return ScreenCapture.Render(_content);
+            // A screen capture would include the menu or tooltip that started it: let those close first.
+            await Task.Delay(350);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+            return await ScreenCapture.FromScreenAsync(_content);
+        }
+        catch (Exception ex)
+        {
+            Owner.AddLog("Error", $"Couldn't take a screenshot: {ex.Message}");
+            return null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveScreenshot()
+    {
+        using var shot = await CaptureAsync();
+        if (shot is null) { Owner.StatusText = "Couldn't take a screenshot – see Log"; return; }
+        var path = await Owner.PickSaveFileAsync("Save screenshot", FileStem + ".png",
+            new Avalonia.Platform.Storage.FilePickerFileType("PNG image (*.png)") { Patterns = new[] { "*.png" } });
+        if (path is null) return;
+        try
+        {
+            shot.Save(path, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            Owner.StatusText = $"Saved screenshot to {Path.GetFileName(path)}";
+            Owner.AddLog("Info", $"\"{Node.Name}\": saved a screenshot to {path}.");
+        }
+        catch (Exception ex)
+        {
+            Owner.AddLog("Error", $"Couldn't save the screenshot: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopyScreenshot()
+    {
+        var shot = await CaptureAsync();
+        if (shot is null) { Owner.StatusText = "Couldn't take a screenshot – see Log"; return; }
+        if (TopLevel.GetTopLevel(_content)?.Clipboard is { } clipboard)
+        {
+            await Avalonia.Input.Platform.ClipboardExtensions.SetBitmapAsync(clipboard, shot);
+            Owner.StatusText = "Screenshot copied";
+        }
+    }
+
+    /// <summary>Save output (text sessions), copy screenshot and save screenshot buttons for a toolbar.</summary>
+    protected Control ActionButtons()
+    {
+        Button IconButton(string key, string tip, System.Windows.Input.ICommand command)
+        {
+            var b = new Button
+            {
+                Content = new PathIcon { Data = Application.Current!.FindResource(key) as Geometry, Width = 14, Height = 14 },
+                Padding = new Thickness(7, 5),
+                Background = Brushes.Transparent,
+                Command = command,
+            };
+            ToolTip.SetTip(b, tip);
+            Avalonia.Automation.AutomationProperties.SetName(b, tip);
+            return b;
+        }
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Right };
+        if (CanSaveOutput) panel.Children.Add(IconButton("IconFileText", "Save output as a text file…", SaveOutputCommand));
+        panel.Children.Add(IconButton("IconCopy", "Copy screenshot", CopyScreenshotCommand));
+        panel.Children.Add(IconButton("IconCamera", "Save screenshot…", SaveScreenshotCommand));
+        return panel;
+    }
+
     [RelayCommand]
     private async Task Reconnect()
     {
@@ -292,6 +403,44 @@ public sealed class TerminalTab : SessionTab
     }
 
     protected override string ClientName => ProtocolInfo.DisplayName(Node.Protocol);
+
+    public override bool CanSaveOutput => true;
+
+    /// <summary>The scrollback as plain text: wrapped rows joined, trailing spaces and blank lines trimmed.</summary>
+    protected override string? GetOutputText()
+    {
+        if (_model is null) return null;
+        var lines = _model.Terminal.Buffer.Lines;
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (line is null) continue;
+            var next = i + 1 < lines.Length ? lines[i + 1] : null;
+            var wrapsOn = next is not null && next.IsWrapped;
+            sb.Append(line.TranslateToString(trimRight: !wrapsOn));
+            if (!wrapsOn) sb.Append(Environment.NewLine);
+        }
+        return sb.ToString().TrimEnd() + Environment.NewLine;
+    }
+
+    protected override Control? CreateToolbar()
+    {
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(6, 2) };
+        var hint = new TextBlock
+        {
+            Text = "Right-click: copy selection or paste  ·  Ctrl+Shift+C / Ctrl+Shift+V",
+            FontSize = 11,
+            Opacity = 0.55,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0),
+        };
+        var actions = ActionButtons();
+        Grid.SetColumn(actions, 1);
+        bar.Children.Add(hint);
+        bar.Children.Add(actions);
+        return bar;
+    }
 
     protected override Control CreateContent()
     {
@@ -504,7 +653,13 @@ public sealed class VncTab : SessionTab, IAuthenticationHandler
         bar.Children.Add(fit);
         if (Node.Get("VNCViewOnly") == "true")
             bar.Children.Add(new TextBlock { Text = "View only", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(6, 0) });
-        return bar;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var actions = ActionButtons();
+        actions.Margin = new Thickness(0, 0, 6, 0);
+        Grid.SetColumn(actions, 1);
+        grid.Children.Add(bar);
+        grid.Children.Add(actions);
+        return grid;
     }
 
     protected override async Task ConnectCoreAsync(CancellationToken ct)
