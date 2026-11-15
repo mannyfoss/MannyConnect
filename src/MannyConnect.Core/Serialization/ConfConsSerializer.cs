@@ -157,8 +157,10 @@ public static class ConfConsSerializer
             topNodes = wrapper.Elements().ToList();
         }
 
+        var pending = new List<PendingSecret>();
         foreach (var element in topNodes)
-            ReadNodeRecursive(element, file.Root, crypto, password, version);
+            ReadNodeRecursive(element, file.Root, crypto, password, version, pending);
+        DecryptPending(pending, crypto, password);
 
         return file;
     }
@@ -202,7 +204,30 @@ public static class ConfConsSerializer
         catch (DecryptionException) { return null; }
     }
 
-    private static void ReadNodeRecursive(XElement element, ConnectionNode parent, ICryptoProvider crypto, string password, double version)
+    /// <summary>An encrypted value read from the file, decrypted after parsing (in parallel: each one runs PBKDF2).</summary>
+    private sealed record PendingSecret(ConnectionNode Node, PropertyDef Def, string Raw);
+
+    private static void DecryptPending(List<PendingSecret> pending, ICryptoProvider crypto, string password)
+    {
+        var results = new string[pending.Count];
+        Parallel.For(0, pending.Count, i =>
+        {
+            try { results[i] = crypto.Decrypt(pending[i].Raw, password); }
+            catch (DecryptionException) { results[i] = ""; }
+        });
+        var settings = $"{crypto.Engine}/{crypto.Mode}/{crypto.KdfIterations}";
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (node, def, raw) = pending[i];
+            node.SetRaw(def.Key, results[i]);
+            if (crypto is AeadCryptoProvider && results[i].Length > 0)
+                lock (CipherCache)
+                    CipherCache[(node.Id, def.Key)] = (results[i], password, settings, raw);
+        }
+    }
+
+    private static void ReadNodeRecursive(XElement element, ConnectionNode parent, ICryptoProvider crypto, string password, double version,
+        List<PendingSecret> pending)
     {
         if (element.Name.LocalName != "Node") return;
 
@@ -221,14 +246,8 @@ public static class ConfConsSerializer
                 string value = raw;
                 if (def.Encrypted && raw.Length > 0)
                 {
-                    try
-                    {
-                        value = crypto.Decrypt(raw, password);
-                        if (crypto is AeadCryptoProvider && value.Length > 0)
-                            lock (CipherCache)
-                                CipherCache[(node.Id, def.Key)] = (value, password, $"{crypto.Engine}/{crypto.Mode}/{crypto.KdfIterations}", raw);
-                    }
-                    catch (DecryptionException) { value = ""; }
+                    pending.Add(new PendingSecret(node, def, raw));
+                    value = "";
                 }
                 else if (def.Kind == PropertyKind.Bool)
                 {
@@ -266,7 +285,7 @@ public static class ConfConsSerializer
 
         if (isFolder)
             foreach (var child in element.Elements())
-                ReadNodeRecursive(child, node, crypto, password, version);
+                ReadNodeRecursive(child, node, crypto, password, version, pending);
     }
 
     private static string? Attr(XElement e, string name) => e.Attribute(name)?.Value;

@@ -1,6 +1,6 @@
 # MannyConnect: security and privacy statement
 
-*Version 0.4.3, November 2026. Prepared to support a software risk assessment, for example a request to the
+*Version 0.4.4, November 2026. Prepared to support a software risk assessment, for example a request to the
 Department of Education Victoria's IT Security Team under the "ICT Software in Schools – Risk Assessment"
 policy, which uses Safer Technologies 4 Schools (ST4S) reports.*
 
@@ -25,7 +25,7 @@ students.
 | Data | Where it's stored | Protection |
 |---|---|---|
 | Connection list: names, host names, ports, user names, domains, descriptions | The connection file chosen by the user (default `%APPDATA%\MannyConnect\confCons.xml`, or `~/.config/MannyConnect/` on Linux) | Plain XML, unless *full-file encryption* is turned on |
-| Saved passwords (connection, RD Gateway, VNC proxy) | Same file, per field | AES-256-GCM, key from PBKDF2-HMAC-SHA1 (≥ 10,000 rounds, random salt per value). See §4 |
+| Saved passwords (connection, RD Gateway, VNC proxy) | Same file, per field | AES-256-GCM, key from PBKDF2-HMAC-SHA1 (50,000 rounds for new files, at least 10,000 for existing ones; random salt per value). See §4 |
 | App settings: theme, window size, client paths, external tool definitions | `%APPDATA%\MannyConnect\settings.json` | No secrets are stored here |
 | Trusted SSH host keys | `%APPDATA%\MannyConnect\known_hosts` | Public fingerprints only |
 | Web certificates the user chose to trust (built-in browser) | `%APPDATA%\MannyConnect\trusted_web_certificates` | Public fingerprints only |
@@ -35,9 +35,15 @@ students.
 
 **Personal information.** MannyConnect doesn't collect, transmit or process personal information about students,
 parents or staff, apart from whatever user names technicians type into their own connection entries.
-It has **no telemetry, analytics, crash reporting, advertising, update checks or licence checks**, and it makes
-**no network connections other than the ones the user starts** to the hosts in their connection list (plus the
-DNS lookups those need).
+It has **no telemetry, analytics, crash reporting, advertising or licence checks**, and apart from the update
+check below it makes **no network connections other than the ones the user starts** to the hosts in their
+connection list (plus the DNS lookups those need).
+
+**Update check.** At most once a day, and from *Help → Check for updates*, MannyConnect reads the public list of
+releases from GitHub (`https://api.github.com/repos/mannyfoss/MannyConnect/releases`). The request carries no
+account, identifier or personal data; GitHub sees the computer's IP address and the MannyConnect version.
+It only shows a notice linking to the release page: it never downloads or installs anything. Users can turn it
+off in Settings, and administrators can turn it off for everyone with the *Don't check for updates* policy (§6).
 
 ## 3. Network behaviour by protocol
 
@@ -56,9 +62,10 @@ DNS lookups those need).
 * **At rest.** Saved passwords use mRemoteNG's AEAD format (AES-256-GCM, 128-bit salt and nonce, 128-bit tag).
   If the file has **no file password**, the key comes from mRemoteNG's publicly known default password (`mR3m`).
   That only obscures passwords; it doesn't protect them. MannyConnect shows a warning in that case, and
-  administrators can require a file password by policy (§6). MannyConnect raises the key-derivation rounds to at
-  least 10,000 when saving (mRemoteNG's default is 1,000). mRemoteNG 1.75 and later read this setting from
-  the file, so compatibility is kept.
+  administrators can require a file password by policy (§6). New files use 50,000 key-derivation rounds;
+  files opened from disk keep their own count (raised to at least 10,000; mRemoteNG's default is 1,000) until a
+  file password is set or changed, when they move to 50,000. mRemoteNG 1.75 and later read this setting from the
+  file, so compatibility is kept. Passwords are decrypted in parallel, so opening stays quick.
 * **Handing passwords to remote-desktop clients** without exposing them on the process command line, where other
   local users could read them:
   * Embedded SSH, Telnet and VNC: in-process, never passed to another program.
@@ -105,13 +112,15 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
   certificate, or allow-list them by hash or publisher.
 * **Default key.** Files without a file password protect saved passwords only with the public default key (§4).
   Use *Require a password on connection files* or *Don't save passwords*.
-* **Server authentication defaults.** For compatibility, RDP connections imported from mRemoteNG keep their
-  *Server authentication* setting. mRemoteNG's default ("always connect") doesn't verify server certificates, so
-  "warn me" or "don't connect" is recommended.
+* **Server authentication defaults.** New RDP connections default to *Warn me if authentication fails*.
+  Connections imported from mRemoteNG keep their own setting for compatibility, and mRemoteNG's default
+  ("always connect") doesn't verify server certificates, so "warn me" or "don't connect" is recommended there too.
 * **VNC client library.** MarcusW.VncClient (MIT) hasn't been updated since 2021. It only talks to servers the
   user chooses, but it parses data from them. A VPN or SSH tunnel is recommended for VNC.
 * **Built-in browser.** Web tabs run real web pages in the system's web engine, with the same exposure as a
-  browser. MannyConnect keeps them to http/https, opens pop-ups as tabs and never fills in passwords itself (the
+  browser. Downloads (e.g. configuration backups) go to the user's Downloads folder: on Windows through
+  WebView2's own download handling; on macOS and Linux MannyConnect fetches the file over the same connection,
+  with the tab's sign-in cookies and the same certificate trust as the page. MannyConnect keeps them to http/https, opens pop-ups as tabs and never fills in passwords itself (the
   toolbar can copy the saved user name or password; a copied password is cleared from the clipboard after 30
   seconds). Admins can turn web tabs off in Settings, in which case pages open in the default browser.
 * **Unencrypted protocols** (Telnet, rlogin, raw, HTTP, VNC) are inherently unsafe on untrusted networks and can
@@ -135,6 +144,7 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
   | Require a password on connection files (`RequireFilePassword`) | Files can't be saved until they have a file password |
   | Disable external tools (`DisableExternalTools`) | No external programs are started from MannyConnect |
   | Always confirm multi-line pastes (`ForcePasteWarning`) | The paste warning can't be turned off |
+  | Don't check for updates (`DisableUpdateCheck`) | MannyConnect never contacts GitHub to look for new versions |
 
   Active policies are shown in Settings, in About, and in the log.
 * **Files on disk:** program files under Program Files; per-user data under `%APPDATA%\MannyConnect`; nothing

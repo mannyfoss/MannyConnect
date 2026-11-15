@@ -298,7 +298,7 @@ public static class Dialogs
 
     /// <summary>Yes = true, No = false, Cancel/close = null.</summary>
     public static async Task<bool?> Confirm(Window owner, string title, string message,
-        string yes = "Yes", string no = "No", bool showCancel = false, bool destructive = false)
+        string yes = "Yes", string no = "No", bool showCancel = false, bool destructive = false, string cancel = "Cancel")
     {
         var w = CreateWindow(title);
         bool? result = null;
@@ -309,7 +309,7 @@ public static class Dialogs
             yesButton.Foreground = Brushes.White;
         }
         var noButton = MakeButton(no, isCancel: !showCancel);
-        var cancelButton = MakeButton("Cancel", isCancel: true);
+        var cancelButton = MakeButton(cancel, isCancel: true);
         cancelButton.IsVisible = showCancel;
         yesButton.Click += (_, _) => { result = true; w.Close(); };
         noButton.Click += (_, _) => { result = false; w.Close(); };

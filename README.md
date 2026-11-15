@@ -15,7 +15,7 @@ mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sess
 **Windows, no install:** run `MannyConnect.exe` (self-contained, no .NET install needed).
 
 **Windows, managed deployment:** `MannyConnect-<version>-x64.msi` installs per-machine to Program Files.
-Install silently with `msiexec /i MannyConnect-0.4.3-x64.msi /qn`. Build it with `installer/build-msi.sh`
+Install silently with `msiexec /i MannyConnect-0.4.4-x64.msi /qn`. Build it with `installer/build-msi.sh`
 (wixl/msitools) or with WiX 3 from `installer/MannyConnect.wxs`.
 
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
@@ -68,7 +68,7 @@ Like mRemoteNG, connections open in **tabs** next to the always-present *Connect
 | **VNC** | Built-in viewer tab: fit-to-window or 1:1 scrolling, view-only mode and a Ctrl+Alt+Del button. |
 | **RDP** | **Windows:** a tab hosting Microsoft's Remote Desktop ActiveX control, the same engine as mstsc and mRemoteNG (via [RoyalApps.Community.Rdp.WinForms](https://github.com/royalapplications/royalapps-community-rdp)). **Linux:** FreeRDP (`xfreerdp3`/`xfreerdp`) embedded in a tab. The remote desktop follows the tab's size, and FreeRDP is ended with the tab, or by the kernel if MannyConnect crashes. **macOS:** Windows App / Microsoft Remote Desktop in its own window. |
 | **SSH v1, rlogin** | PuTTY on Windows, or your terminal elsewhere. |
-| **HTTP(S)** | A browser tab using the system's web engine (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux: `sudo apt install libwebkit2gtk-4.1-0`), with back/forward, an address bar, *Copy user name/password* and *Open in your default browser*. Self-signed certificates (switches, printers, iLO…) are shown with their fingerprint to trust once or remember, like SSH host keys. Falls back to the default browser if the engine isn't installed. |
+| **HTTP(S)** | A browser tab using the system's web engine (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux: `sudo apt install libwebkit2gtk-4.1-0`), with back/forward, an address bar, *Copy user name/password* and *Open in your default browser*. Self-signed certificates (switches, printers, iLO…) are shown with their fingerprint to trust once or remember, like SSH host keys. Downloads (config backups, firmware…) are saved to your Downloads folder. Falls back to the default browser if the engine isn't installed. |
 
 On Windows, SSH connections that name a saved **PuTTY session** still open in PuTTY, so keys and tunnels
 configured there keep working. You can turn tabs off in **Settings → General** (separately for RDP); connections

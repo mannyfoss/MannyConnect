@@ -46,6 +46,13 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="DisableUpdateCheck" class="Machine" displayName="$(string.DisableUpdateCheck)" explainText="$(string.DisableUpdateCheck_Help)"
+            key="SOFTWARE\Policies\MannyConnect" valueName="DisableUpdateCheck">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="ForcePasteWarning" class="Machine" displayName="$(string.ForcePasteWarning)" explainText="$(string.ForcePasteWarning_Help)"
             key="SOFTWARE\Policies\MannyConnect" valueName="ForcePasteWarning">
       <parentCategory ref="MannyConnect" />

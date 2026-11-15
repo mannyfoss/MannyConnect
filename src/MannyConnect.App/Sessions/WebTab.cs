@@ -297,6 +297,83 @@ public sealed class WebTab : SessionTab
         if (_address is not null && !_address.IsFocused) _address.Text = uri.AbsoluteUri;
         UpdateSecurity(uri);
         _ = UpdateTitleAsync();
+        if (e.IsSuccess && !OperatingSystem.IsWindows()) _ = CheckForDownloadAsync(uri);
+    }
+
+    // ----------------------------------------------------------------------------------- downloads
+
+    // Content the web engine shows itself; anything else (config backups, firmware…) is a download.
+    private static readonly string[] Viewable =
+        ["text/html", "application/xhtml+xml", "text/plain", "text/xml", "application/xml", "application/json", "application/pdf", "image/", "video/", "audio/"];
+
+    /// <summary>
+    /// WebKit (macOS) and WebKitGTK (Linux) don't save downloads in an embedded view; WebKitGTK even shows the
+    /// file's bytes as text. When a page turns out to be a file, go back and download it with the tab's sign-in
+    /// cookies and the certificate trust the user already gave. (Edge WebView2 on Windows downloads on its own.)
+    /// </summary>
+    private async Task CheckForDownloadAsync(Uri uri)
+    {
+        if (_web is null || !IsWeb(uri)) return;
+        string? type;
+        try { type = (await _web.InvokeScript("document.contentType"))?.Trim().Trim('"').ToLowerInvariant(); }
+        catch (Exception) { return; }
+        if (string.IsNullOrEmpty(type) || Viewable.Any(v => type.StartsWith(v, StringComparison.Ordinal))) return;
+
+        if (_web.CanGoBack) _web.GoBack();
+        else _web.Navigate(new Uri("about:blank"));
+        await DownloadAsync(uri);
+    }
+
+    private async Task DownloadAsync(Uri uri)
+    {
+        Owner.StatusText = $"Downloading {uri.Segments.LastOrDefault()}…";
+        try
+        {
+            var cookies = new System.Net.CookieContainer();
+            if (_web?.TryGetCookieManager() is { } manager)
+                foreach (var c in await manager.GetCookiesAsync())
+                    try { cookies.Add(c); } catch (Exception) { }
+
+            using var handler = new HttpClientHandler
+            {
+                CookieContainer = cookies,
+                // Same rule as the page: the system trusts the certificate, or the user trusted this exact one.
+                ServerCertificateCustomValidationCallback = (_, cert, _, errors) =>
+                    errors == System.Net.Security.SslPolicyErrors.None ||
+                    cert is not null && Owner.WebCertificates.IsApproved(uri.Host, uri.Port, WebCertificateProbe.Fingerprint(cert.RawData)),
+            };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) };
+            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+
+            var name = response.Content.Headers.ContentDisposition?.FileNameStar?.Trim('"')
+                       ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                       ?? Uri.UnescapeDataString(uri.Segments.LastOrDefault() ?? "download");
+            name = string.Concat(Path.GetFileName(name).Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+            if (string.IsNullOrWhiteSpace(name) || name == "/") name = "download";
+
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, name);
+            for (var i = 2; File.Exists(path); i++)
+                path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
+
+            await using (var output = File.Create(path))
+                await response.Content.CopyToAsync(output);
+
+            Owner.StatusText = $"Downloaded {Path.GetFileName(path)} to Downloads";
+            Owner.AddLog("Info", $"\"{Node.Name}\": downloaded {uri.AbsoluteUri} to {path}.");
+            if (await Owner.ConfirmAsync("Download saved", $"Saved {Path.GetFileName(path)} to your Downloads folder.", "Show in folder", "Close") == true)
+                ProcessUtil.Open(folder);
+        }
+        catch (Exception ex)
+        {
+            Owner.StatusText = "Download failed";
+            Owner.AddLog("Error", $"\"{Node.Name}\": couldn't download {uri.AbsoluteUri}: {ex.Message}");
+            if (await Owner.ConfirmAsync("Download failed",
+                    $"MannyConnect couldn't download this file ({ex.Message}). Open it in your default browser instead?", "Open in browser", "Cancel") == true)
+                try { ProcessUtil.Open(uri.AbsoluteUri); } catch (Exception) { }
+        }
     }
 
     private async Task UpdateTitleAsync()

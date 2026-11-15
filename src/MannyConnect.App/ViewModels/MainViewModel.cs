@@ -180,6 +180,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         AddLog("Info", $"MannyConnect started on {System.Runtime.InteropServices.RuntimeInformation.OSDescription}.");
         if (Policy.Current.IsActive)
             AddLog("Info", $"Organisation policy ({Policy.Current.Source}): {Policy.Current.Describe()}.");
+        _ = AutoCheckForUpdatesAsync();
         if (Program.StartupFile is { } startupFile)
         {
             await OpenFileAsync(startupFile);
@@ -333,6 +334,8 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         var result = await Dialogs.SetFilePassword(_window, File.IsPasswordProtected);
         if (result is null) return;
         File.CustomPassword = result.Length == 0 ? null : result;
+        // Everything is re-encrypted with the new key anyway, so bring older files up to the current strength.
+        File.KdfIterations = Math.Max(File.KdfIterations, ConnectionFile.DefaultKdfIterations);
         AddLog("Info", result.Length == 0 ? "Password protection removed." : "Password protection set.");
         OnPropertyChanged(nameof(IsPasswordProtected));
         OnPropertyChanged(nameof(ShowUnprotectedWarning));
@@ -977,6 +980,9 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         _ = tab.ConnectAsync();
     }
 
+    public Task<bool?> ConfirmAsync(string title, string message, string yes, string no) =>
+        _window is null ? Task.FromResult<bool?>(null) : Dialogs.Confirm(_window, title, message, yes, no);
+
     public Task ShowInfoAsync(string title, string message) =>
         _window is null ? Task.CompletedTask : Dialogs.Message(_window, title, message);
 
@@ -1146,6 +1152,73 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         Settings.Save();
         OnPropertyChanged(nameof(ExternalTools));
         OnPropertyChanged(nameof(AutoSave));
+    }
+
+    private static Version CurrentVersion => typeof(MainViewModel).Assembly.GetName().Version ?? new Version(0, 0, 0);
+
+    /// <summary>At most once a day, a few seconds after start-up, unless turned off by the user or by policy.</summary>
+    private async Task AutoCheckForUpdatesAsync()
+    {
+        if (Policy.Current.DisableUpdateCheck || !Settings.CheckForUpdates) return;
+        if (Settings.LastUpdateCheckUtc is { } last && DateTime.UtcNow - last < TimeSpan.FromDays(1)) return;
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        AvailableUpdate? update;
+        try { update = await UpdateChecker.CheckAsync(CurrentVersion); }
+        catch (Exception ex)
+        {
+            AddLog("Info", $"Couldn't check for updates ({ex.Message}).");
+            return;
+        }
+        Settings.LastUpdateCheckUtc = DateTime.UtcNow;
+        Settings.Save();
+        if (update is null || update.Tag == Settings.SkippedUpdateVersion) return;
+        await OfferUpdateAsync(update, automatic: true);
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdates()
+    {
+        if (_window is null) return;
+        if (Policy.Current.DisableUpdateCheck)
+        {
+            await Dialogs.Message(_window, "Check for updates", "Update checks are turned off by your organisation's policy.");
+            return;
+        }
+        StatusText = "Checking for updates…";
+        AvailableUpdate? update;
+        try { update = await UpdateChecker.CheckAsync(CurrentVersion); }
+        catch (Exception ex)
+        {
+            StatusText = "Ready";
+            await Dialogs.Message(_window, "Check for updates", $"Couldn't reach GitHub to check for updates ({ex.Message}).");
+            return;
+        }
+        StatusText = "Ready";
+        Settings.LastUpdateCheckUtc = DateTime.UtcNow;
+        Settings.Save();
+        if (update is null)
+            await Dialogs.Message(_window, "Check for updates", $"You have the latest version of MannyConnect ({CurrentVersion.ToString(3)}).");
+        else
+            await OfferUpdateAsync(update, automatic: false);
+    }
+
+    private async Task OfferUpdateAsync(AvailableUpdate update, bool automatic)
+    {
+        if (_window is null) return;
+        AddLog("Info", $"MannyConnect {update.Version.ToString(3)} is available ({update.Url}).");
+        var answer = await Dialogs.Confirm(_window, "Update available",
+            $"MannyConnect {update.Version.ToString(3)}{(update.IsPreRelease ? " (pre-release)" : "")} is available. " +
+            $"You have {CurrentVersion.ToString(3)}.\n\nOpen the download page to see what's new and get the installer.",
+            "Open download page", automatic ? "Skip this version" : "Close", showCancel: automatic, cancel: "Later");
+        if (answer == true)
+        {
+            try { ProcessUtil.Open(update.Url); } catch (Exception ex) { AddLog("Error", ex.Message); }
+        }
+        else if (answer == false && automatic)
+        {
+            Settings.SkippedUpdateVersion = update.Tag;
+            Settings.Save();
+        }
     }
 
     [RelayCommand]

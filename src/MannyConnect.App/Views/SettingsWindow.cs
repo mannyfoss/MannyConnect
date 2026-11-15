@@ -20,6 +20,7 @@ public sealed class SettingsWindow : Window
     private readonly CheckBox _embed = new() { Content = "Open SSH, Telnet and VNC connections in tabs (built-in clients)" };
     private readonly CheckBox _embedRdp = new() { Content = "Open RDP connections in tabs (Windows and Linux)" };
     private readonly CheckBox _embedWeb = new() { Content = "Open web pages (HTTP/HTTPS) in tabs" };
+    private readonly CheckBox _checkUpdates = new() { Content = "Check GitHub for new versions (once a day; never downloads anything)" };
     private readonly TextBox _termFont = new();
     private readonly ComboBox _pasteWarning = new()
     {
@@ -65,6 +66,8 @@ public sealed class SettingsWindow : Window
         _embed.IsChecked = settings.EmbedSessions;
         _embedRdp.IsChecked = settings.EmbedRdp;
         _embedWeb.IsChecked = settings.EmbedWeb;
+        _checkUpdates.IsChecked = settings.CheckForUpdates && !Policy.Current.DisableUpdateCheck;
+        _checkUpdates.IsEnabled = !Policy.Current.DisableUpdateCheck;
         _termFont.Text = settings.TerminalFontFamily;
         _pasteWarning.SelectedIndex = (int)settings.MultiLinePasteWarning;
         if (Policy.Current.ForcePasteWarning) { _pasteWarning.SelectedIndex = 1; _pasteWarning.IsEnabled = false; }
@@ -134,6 +137,7 @@ public sealed class SettingsWindow : Window
         p.Children.Add(Label("Files"));
         p.Children.Add(_autoSave);
         p.Children.Add(_openLast);
+        p.Children.Add(_checkUpdates);
         p.Children.Add(Label("Sessions"));
         p.Children.Add(_embed);
         p.Children.Add(_embedRdp);
@@ -306,6 +310,7 @@ public sealed class SettingsWindow : Window
         _settings.EmbedSessions = _embed.IsChecked == true;
         _settings.EmbedRdp = _embedRdp.IsChecked == true;
         _settings.EmbedWeb = _embedWeb.IsChecked == true;
+        if (!Policy.Current.DisableUpdateCheck) _settings.CheckForUpdates = _checkUpdates.IsChecked == true;
         if (!string.IsNullOrWhiteSpace(_termFont.Text)) _settings.TerminalFontFamily = _termFont.Text.Trim();
         _settings.TerminalFontSize = (double)(_termSize.Value ?? 14);
         _settings.MultiLinePasteWarning = (PasteWarning)Math.Max(0, _pasteWarning.SelectedIndex);

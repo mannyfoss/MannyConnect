@@ -29,6 +29,7 @@ public sealed class Policy
 
     /// <summary>Always ask before pasting several lines into a terminal (users can't turn it off).</summary>
     public bool ForcePasteWarning { get; init; }
+    public bool DisableUpdateCheck { get; init; }
 
     /// <summary>Where the policy came from, for display; null when no policy is set.</summary>
     public string? Source { get; init; }
@@ -82,6 +83,7 @@ public sealed class Policy
             RequireFilePassword = Flag("RequireFilePassword"),
             DisableExternalTools = Flag("DisableExternalTools"),
             ForcePasteWarning = Flag("ForcePasteWarning"),
+            DisableUpdateCheck = Flag("DisableUpdateCheck"),
             Source = @"HKLM\" + RegistryKey,
         };
     }
@@ -93,6 +95,7 @@ public sealed class Policy
         public bool RequireFilePassword { get; set; }
         public bool DisableExternalTools { get; set; }
         public bool ForcePasteWarning { get; set; }
+        public bool DisableUpdateCheck { get; set; }
     }
 
     public static Policy LoadFromFile(string path)
@@ -108,6 +111,7 @@ public sealed class Policy
             RequireFilePassword = json.RequireFilePassword,
             DisableExternalTools = json.DisableExternalTools,
             ForcePasteWarning = json.ForcePasteWarning,
+            DisableUpdateCheck = json.DisableUpdateCheck,
             Source = path,
         };
     }
@@ -120,6 +124,7 @@ public sealed class Policy
         if (RequireFilePassword) parts.Add("connection files need a file password");
         if (DisableExternalTools) parts.Add("external tools are disabled");
         if (ForcePasteWarning) parts.Add("multi-line paste warning is always on");
+        if (DisableUpdateCheck) parts.Add("update checks are off");
         return parts.Count == 0 ? "no restrictions" : string.Join("; ", parts);
     }
 }

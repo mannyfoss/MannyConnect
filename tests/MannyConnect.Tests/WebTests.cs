@@ -125,3 +125,41 @@ public class WebTests
         }
     }
 }
+
+public class UpdateCheckTests
+{
+    private static string Release(string tag, bool draft, bool pre, string url) =>
+        $$"""{"tag_name":"{{tag}}","name":"MannyConnect {{tag}}","draft":{{(draft ? "true" : "false")}},"prerelease":{{(pre ? "true" : "false")}},"html_url":"{{url}}"}""";
+
+    private const string Repo = "https://github.com/mannyfoss/MannyConnect/releases/tag/";
+
+    [Fact]
+    public void Picks_newest_published_release_and_ignores_drafts()
+    {
+        var json = "[" + string.Join(",",
+            Release("v0.5.0", draft: true, pre: false, Repo + "v0.5.0"),
+            Release("v0.4.4", draft: false, pre: true, Repo + "v0.4.4"),
+            Release("v0.4.3", draft: false, pre: true, Repo + "v0.4.3")) + "]";
+        var u = MannyConnect.Core.Settings.UpdateChecker.Newest(json, new Version(0, 4, 3, 0));
+        Assert.NotNull(u);
+        Assert.Equal(new Version(0, 4, 4), u!.Version);
+        Assert.True(u.IsPreRelease);
+        Assert.Null(MannyConnect.Core.Settings.UpdateChecker.Newest(json, new Version(0, 4, 4)));
+    }
+
+    [Fact]
+    public void Only_links_to_this_repository()
+    {
+        var json = "[" + Release("v9.9.9", draft: false, pre: false, "https://evil.example/download") + "]";
+        var u = MannyConnect.Core.Settings.UpdateChecker.Newest(json, new Version(0, 4, 3));
+        Assert.Equal(new Version(9, 9, 9), u!.Version);
+        Assert.StartsWith("https://github.com/mannyfoss/MannyConnect/", u.Url);
+    }
+
+    [Theory]
+    [InlineData("v0.4.4", "0.4.4")]
+    [InlineData("0.5", "0.5.0")]
+    [InlineData("MannyConnect-1.2.3-beta", "1.2.3")]
+    public void Parses_tags(string tag, string expected) =>
+        Assert.Equal(Version.Parse(expected), MannyConnect.Core.Settings.UpdateChecker.ParseVersion(tag));
+}

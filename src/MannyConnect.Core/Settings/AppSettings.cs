@@ -57,6 +57,11 @@ public sealed class AppSettings
 
     /// <summary>Open HTTP/HTTPS connections in a built-in browser tab (the system's web engine).</summary>
     public bool EmbedWeb { get; set; } = true;
+
+    /// <summary>Look for a newer release on GitHub at most once a day (notify only; never downloads).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheckUtc { get; set; }
+    public string? SkippedUpdateVersion { get; set; }
     public string TerminalFontFamily { get; set; } = "Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, monospace";
     public double TerminalFontSize { get; set; } = 14;
     public PasteWarning MultiLinePasteWarning { get; set; } = PasteWarning.WhenUnprotected;

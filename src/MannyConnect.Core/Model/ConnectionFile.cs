@@ -22,12 +22,15 @@ public sealed class ConnectionFile
 
     public bool FullFileEncryption { get; set; }
     /// <summary>
-    /// PBKDF2 rounds for encrypting saved passwords. mRemoteNG's default is 1000; MannyConnect uses at least
-    /// <see cref="MinimumKdfIterations"/> when saving (mRemoteNG 1.75+ reads the value from the file).
+    /// PBKDF2 rounds for encrypting saved passwords; mRemoteNG 1.75+ reads the value from the file, so any count
+    /// stays compatible. New files use <see cref="DefaultKdfIterations"/>; files opened from disk keep their own
+    /// count (at least <see cref="MinimumKdfIterations"/>) until a file password is set or changed.
+    /// Each saved password has its own salt and its own PBKDF2 run, so this is a trade-off with open time.
     /// </summary>
-    public int KdfIterations { get; set; } = MinimumKdfIterations;
+    public int KdfIterations { get; set; } = DefaultKdfIterations;
 
     public const int MinimumKdfIterations = 10000;
+    public const int DefaultKdfIterations = 50000;
     public string EncryptionEngine { get; set; } = "AES";
     public string BlockCipherMode { get; set; } = "GCM";
 
