@@ -21,6 +21,19 @@ Install silently with `msiexec /i MannyConnect-0.4.3-x64.msi /qn`. Build it with
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
 old install, and your settings, trusted host keys and connection files are copied across on first run.
 
+**macOS:** download `MannyConnect-<version>-macos-arm64.tar.gz` (Apple silicon, M1 and later) or
+`-macos-x64.tar.gz` (Intel), double-click it to unpack, and drag **MannyConnect.app** to Applications.
+The app isn't signed with an Apple Developer ID yet, so macOS says a downloaded copy "is damaged and can't be
+opened". Before the first launch, open **Terminal** and run these two commands, once:
+
+```
+xattr -cr /Applications/MannyConnect.app
+codesign --force --deep -s - /Applications/MannyConnect.app
+```
+
+The first removes the "downloaded from the internet" flag; the second signs the app on your own Mac
+(`codesign` is built into macOS). Then open MannyConnect normally. Repeat after installing a new version.
+
 **Linux, no install:** run `publish/linux-x64/MannyConnect` (self-contained).
 
 **From source** (any OS, needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)):
