@@ -14,7 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\MannyConnect.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.4.4</Version>
+    <Version>0.5.0</Version>
     <Product>MannyConnect</Product>
     <Description>Cross-platform multi-protocol remote connections manager, compatible with mRemoteNG.</Description>
   </PropertyGroup>

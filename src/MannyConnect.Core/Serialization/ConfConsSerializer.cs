@@ -79,6 +79,7 @@ public static class ConfConsSerializer
     public static ConnectionFile Parse(string text, Func<int, string?> passwordPrompt)
     {
         text = text.TrimStart('﻿', ' ', '\r', '\n', '\t');
+        if (McxmlSerializer.IsMcxml(text)) return McxmlSerializer.Parse(text, passwordPrompt);
         string? knownPassword = null;
 
         // Very old mRemote files encrypted the whole document with the legacy cipher.
@@ -159,7 +160,7 @@ public static class ConfConsSerializer
 
         var pending = new List<PendingSecret>();
         foreach (var element in topNodes)
-            ReadNodeRecursive(element, file.Root, crypto, password, version, pending);
+            ReadNodeRecursive(element, file.Root, version, pending);
         DecryptPending(pending, crypto, password);
 
         return file;
@@ -205,7 +206,7 @@ public static class ConfConsSerializer
     }
 
     /// <summary>An encrypted value read from the file, decrypted after parsing (in parallel: each one runs PBKDF2).</summary>
-    private sealed record PendingSecret(ConnectionNode Node, PropertyDef Def, string Raw);
+    internal sealed record PendingSecret(ConnectionNode Node, PropertyDef Def, string Raw);
 
     private static void DecryptPending(List<PendingSecret> pending, ICryptoProvider crypto, string password)
     {
@@ -226,8 +227,8 @@ public static class ConfConsSerializer
         }
     }
 
-    private static void ReadNodeRecursive(XElement element, ConnectionNode parent, ICryptoProvider crypto, string password, double version,
-        List<PendingSecret> pending)
+    /// <summary>Reads a Node element and its children. Encrypted values are collected in <paramref name="pending"/>.</summary>
+    internal static void ReadNodeRecursive(XElement element, ConnectionNode parent, double version, List<PendingSecret> pending)
     {
         if (element.Name.LocalName != "Node") return;
 
@@ -285,7 +286,7 @@ public static class ConfConsSerializer
 
         if (isFolder)
             foreach (var child in element.Elements())
-                ReadNodeRecursive(child, node, crypto, password, version, pending);
+                ReadNodeRecursive(child, node, version, pending);
     }
 
     private static string? Attr(XElement e, string name) => e.Attribute(name)?.Value;
@@ -300,9 +301,11 @@ public static class ConfConsSerializer
     // Saving
     // =====================================================================================
 
+    /// <summary>Saves as MannyConnect's own format when the path ends in .mcxml, otherwise as mRemoteNG's confCons.xml.</summary>
     public static void Save(ConnectionFile file, string path, bool makeBackup = true)
     {
-        var xml = Serialize(file);
+        var native = McxmlSerializer.IsMcxmlPath(path);
+        var xml = native ? McxmlSerializer.Serialize(file) : Serialize(file);
         var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
@@ -316,6 +319,7 @@ public static class ConfConsSerializer
         File.WriteAllText(tmp, xml, new UTF8Encoding(false));
         File.Move(tmp, path, overwrite: true);
         file.FilePath = path;
+        file.Format = native ? FileFormat.MannyConnect : FileFormat.MRemoteNG;
     }
 
     public static string Serialize(ConnectionFile file)
@@ -337,7 +341,7 @@ public static class ConfConsSerializer
             new XAttribute("ConfVersion", ConfVersion));
 
         foreach (var child in file.Root.Children)
-            root.Add(WriteNodeRecursive(child, crypto, password));
+            root.Add(WriteNodeRecursive(child, (n, k, v) => EncryptCached(n, k, v, crypto, password)));
 
         if (file.FullFileEncryption)
         {
@@ -375,7 +379,8 @@ public static class ConfConsSerializer
         return cipher;
     }
 
-    private static XElement WriteNodeRecursive(ConnectionNode node, ICryptoProvider crypto, string password)
+    /// <summary>Writes a Node element and its children; <paramref name="encrypt"/> turns a secret into its stored form.</summary>
+    internal static XElement WriteNodeRecursive(ConnectionNode node, Func<ConnectionNode, string, string, string> encrypt)
     {
         var e = new XElement("Node");
         e.Add(new XAttribute("Name", node.Name));
@@ -399,7 +404,7 @@ public static class ConfConsSerializer
             else if (def.Encrypted)
             {
                 // mRemoteNG leaves Password empty when it is inherited.
-                value = def.Key == "Password" && node.IsInherited("Password") ? "" : EncryptCached(node, def.Key, value, crypto, password);
+                value = def.Key == "Password" && node.IsInherited("Password") ? "" : encrypt(node, def.Key, value);
             }
             e.Add(new XAttribute(def.Xml, value));
         }
@@ -413,7 +418,7 @@ public static class ConfConsSerializer
 
         if (node.IsFolder)
             foreach (var child in node.Children)
-                e.Add(WriteNodeRecursive(child, crypto, password));
+                e.Add(WriteNodeRecursive(child, encrypt));
 
         return e;
     }

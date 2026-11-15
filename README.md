@@ -15,7 +15,7 @@ mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sess
 **Windows, no install:** run `MannyConnect.exe` (self-contained, no .NET install needed).
 
 **Windows, managed deployment:** `MannyConnect-<version>-x64.msi` installs per-machine to Program Files.
-Install silently with `msiexec /i MannyConnect-0.4.4-x64.msi /qn`. Build it with `installer/build-msi.sh`
+Install silently with `msiexec /i MannyConnect-0.5.0-x64.msi /qn`. Build it with `installer/build-msi.sh`
 (wixl/msitools) or with WiX 3 from `installer/MannyConnect.wxs`.
 
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
@@ -116,13 +116,60 @@ installer/               MSI definition (WiX), build-msi.sh, Group Policy templa
 The connection properties are defined once in `Core/Model/PropertyDefinitions.cs`. The property editor,
 the XML serializer and inheritance are all generated from that table, so a new property is one line.
 
+## File formats
+
+MannyConnect reads and writes two formats. **File → Save as…** lets you pick either, and
+**File → Convert to MannyConnect format…** (or *Convert…* on the yellow banner) makes an `.mcxml` copy of an
+mRemoteNG file.
+
+| | mRemoteNG (`confCons.xml`) | MannyConnect (`.mcxml`) |
+|---|---|---|
+| Opens in mRemoteNG | Yes | No |
+| Key derivation | PBKDF2-HMAC-SHA1, once **per saved password** (50,000 rounds for new files) | **Argon2id** once per file (64 MiB, 3 passes, 4 lanes; RFC 9106) |
+| Encryption | AES-256-GCM | AES-256-GCM, with each value bound to its connection and field |
+| Without a file password | Publicly known default key (`mR3m`): passwords are only obscured | Saved passwords **require** a file password; there's no default key |
+| Full-file encryption | Optional | Optional |
+| Tampering | Detected per value | Detected per value, and values can't be moved between connections |
+| Open time with many passwords | Grows with each saved password | About 0.4 s regardless of size |
+
+The tree, properties and inheritance are identical in both formats, so converting either way loses nothing.
+
+**About quantum computers:** both formats use only symmetric encryption and password hashing, with no public-key
+cryptography. Grover's algorithm at most halves AES-256's strength, to about 128 bits, which remains out of
+reach. Argon2id makes every password guess slow and memory-hungry, quantum or not, so AES-256 with Argon2id is
+considered quantum-resistant for stored data. The file password is the part to choose well; the password dialog
+shows a strength hint.
+
+<details><summary>.mcxml format details</summary>
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<MannyConnect FormatVersion="1" Name="Connections" FullFileEncryption="false">
+  <Encryption Cipher="AES-256-GCM" Kdf="Argon2id" Memory="65536" Iterations="3" Parallelism="4"
+              Salt="base64(16 random bytes)" Check="sealed('MannyConnect', context 'check')" />
+  <Node Name="…" Type="Connection" Id="…" Password="sealed(password, context 'value\n{Id}\nPassword')" … />
+</MannyConnect>
+```
+
+* `key = Argon2id(file password, Salt, Memory KiB, Iterations, Parallelism)`, 32 bytes, Argon2 version 1.3.
+* `sealed(x, context)` = base64(12-byte random nonce ‖ AES-256-GCM ciphertext ‖ 16-byte tag), with `context`
+  (UTF-8) as associated data.
+* `Check` lets a wrong password be told apart from a damaged file.
+* With full-file encryption, the `Node` elements are wrapped in `<Content>` and stored as
+  `<EncryptedContent>sealed(content, 'content')</EncryptedContent>`.
+* Node attributes (properties, `Inherit…` flags) are the same as in mRemoteNG's confCons.xml 2.8.
+* When opening a file, its key settings are bounds-checked (8 MiB–1 GiB of memory, at most 20 passes), so a
+  hostile file can't exhaust the computer.
+
+</details>
+
 ## Compatibility notes
 
 * The encryption matches mRemoteNG's `AeadCryptographyProvider` byte for byte: PBKDF2-HMAC-SHA1 →
   AES-256-GCM, 128-bit salt as associated data, 128-bit nonce. AES, Serpent and Twofish with GCM, CCM and
   EAX are supported for reading. Pre-2.6 files (MD5 + AES-CBC) can be read; saving upgrades them.
-* An unprotected file uses mRemoteNG's built-in key (`mR3m`), as mRemoteNG does. Set a real password with
-  **File → Password protection** if the file contains secrets.
+* An unprotected mRemoteNG-format file uses mRemoteNG's built-in key (`mR3m`), as mRemoteNG does. Set a real
+  password with **File → Password protection**, or convert the file to `.mcxml`.
 * Not yet carried over: SQL Server connection storage, the credential manager preview, and the RDCMan and PuTTY
   Connection Manager importers.
 

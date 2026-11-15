@@ -259,6 +259,15 @@ public static class Dialogs
         var p2 = new TextBox { PasswordChar = '•', PlaceholderText = "Confirm password" };
         p1.Classes.Add("revealPasswordButton");
         var error = new TextBlock { Foreground = Brushes.IndianRed, IsVisible = false, TextWrapping = TextWrapping.Wrap };
+        var strength = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.9 };
+        void UpdateStrength()
+        {
+            var (label, hint, colour) = PasswordStrength(p1.Text ?? "");
+            strength.Text = string.IsNullOrEmpty(p1.Text) ? "Tip: a few random words make a strong password that's easy to remember." : $"Strength: {label}. {hint}";
+            strength.Foreground = string.IsNullOrEmpty(p1.Text) ? null : new SolidColorBrush(Color.Parse(colour));
+        }
+        p1.TextChanged += (_, _) => UpdateStrength();
+        UpdateStrength();
         var ok = MakeButton("Set password", primary: true, isDefault: true);
         var remove = MakeButton("Remove protection");
         remove.IsVisible = currentlyProtected;
@@ -277,13 +286,37 @@ public static class Dialogs
 
         w.Content = Body(
             Heading("Protect this connections file"),
-            Paragraph("Anyone opening the file will need this password, in MannyConnect and in mRemoteNG. " +
-                      "Saved passwords inside the file are encrypted with it. There's no way to recover a forgotten password."),
-            p1, p2, error,
+            Paragraph("Anyone opening the file will need this password. Saved passwords inside the file are encrypted with it. " +
+                      "There's no way to recover a forgotten password."),
+            p1, strength, p2, error,
             Buttons(remove, cancel, ok));
         w.Opened += (_, _) => p1.Focus();
         await w.ShowDialog(owner);
         return result;
+    }
+
+    /// <summary>
+    /// A rough guide (not a guarantee): estimated entropy from length and character variety, with a penalty for
+    /// very common passwords. Argon2id makes each guess expensive, but a weak password is still the weak link.
+    /// </summary>
+    internal static (string Label, string Hint, string Colour) PasswordStrength(string password)
+    {
+        string[] common = ["password", "123456", "qwerty", "letmein", "welcome", "admin", "school", "monkey", "dragon", "iloveyou"];
+        var lower = password.ToLowerInvariant();
+        if (password.Length < 8 || common.Any(c => lower.Contains(c)))
+            return ("weak", "Use at least 12 characters, or 4 random words.", "#DC2626");
+        var pool = 0;
+        if (password.Any(char.IsLower)) pool += 26;
+        if (password.Any(char.IsUpper)) pool += 26;
+        if (password.Any(char.IsDigit)) pool += 10;
+        if (password.Any(c => !char.IsLetterOrDigit(c))) pool += 33;
+        var bits = password.Length * Math.Log2(Math.Max(pool, 10));
+        return bits switch
+        {
+            < 50 => ("fair", "Longer is better: aim for 14+ characters or 4 random words.", "#D97706"),
+            < 75 => ("good", "Fine for most uses.", "#16A34A"),
+            _ => ("strong", "", "#16A34A"),
+        };
     }
 
     public static async Task Message(Window owner, string title, string message)

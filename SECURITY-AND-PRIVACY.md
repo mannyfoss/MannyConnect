@@ -1,6 +1,6 @@
 # MannyConnect: security and privacy statement
 
-*Version 0.4.4, November 2026. Prepared to support a software risk assessment, for example a request to the
+*Version 0.5.0, November 2026. Prepared to support a software risk assessment, for example a request to the
 Department of Education Victoria's IT Security Team under the "ICT Software in Schools – Risk Assessment"
 policy, which uses Safer Technologies 4 Schools (ST4S) reports.*
 
@@ -25,7 +25,8 @@ students.
 | Data | Where it's stored | Protection |
 |---|---|---|
 | Connection list: names, host names, ports, user names, domains, descriptions | The connection file chosen by the user (default `%APPDATA%\MannyConnect\confCons.xml`, or `~/.config/MannyConnect/` on Linux) | Plain XML, unless *full-file encryption* is turned on |
-| Saved passwords (connection, RD Gateway, VNC proxy) | Same file, per field | AES-256-GCM, key from PBKDF2-HMAC-SHA1 (50,000 rounds for new files, at least 10,000 for existing ones; random salt per value). See §4 |
+| Saved passwords in MannyConnect-format files (`.mcxml`) | Same file, per field | AES-256-GCM under a key derived once per file with Argon2id (64 MiB, 3 passes, 4 lanes); each value bound to its connection and field; a file password is **required** (no default key). See §4 |
+| Saved passwords in mRemoteNG-format files (confCons.xml) | Same file, per field | AES-256-GCM, key from PBKDF2-HMAC-SHA1 (50,000 rounds for new files, at least 10,000 for existing ones; random salt per value). See §4 |
 | App settings: theme, window size, client paths, external tool definitions | `%APPDATA%\MannyConnect\settings.json` | No secrets are stored here |
 | Trusted SSH host keys | `%APPDATA%\MannyConnect\known_hosts` | Public fingerprints only |
 | Web certificates the user chose to trust (built-in browser) | `%APPDATA%\MannyConnect\trusted_web_certificates` | Public fingerprints only |
@@ -59,7 +60,16 @@ off in Settings, and administrators can turn it off for everyone with the *Don't
 
 ## 4. Credential handling
 
-* **At rest.** Saved passwords use mRemoteNG's AEAD format (AES-256-GCM, 128-bit salt and nonce, 128-bit tag).
+* **At rest, MannyConnect format (`.mcxml`, recommended).** The file password is turned into a key once,
+  with **Argon2id** (RFC 9106: 64 MiB of memory, 3 passes, 4 lanes; verified against the RFC's test vector),
+  which makes each password guess slow and memory-hungry. Every saved password is encrypted with
+  **AES-256-GCM** under that key, with a random nonce. Its connection's Id and field name are authenticated, so
+  values can't be swapped between connections unnoticed. There is **no default key**: a file with saved
+  passwords can't be saved without a file password. Full-file encryption also hides host names. The format uses
+  no public-key cryptography, and AES-256 with Argon2id is considered resistant to quantum computers (Grover's
+  algorithm at most halves AES-256's strength, to about 128 bits). mRemoteNG files can be converted with
+  *File → Convert to MannyConnect format*, and the original is kept.
+* **At rest, mRemoteNG format.** Saved passwords use mRemoteNG's AEAD format (AES-256-GCM, 128-bit salt and nonce, 128-bit tag).
   If the file has **no file password**, the key comes from mRemoteNG's publicly known default password (`mR3m`).
   That only obscures passwords; it doesn't protect them. MannyConnect shows a warning in that case, and
   administrators can require a file password by policy (§6). New files use 50,000 key-derivation rounds;
@@ -110,8 +120,9 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
 * **Unsigned binaries.** Release builds aren't code-signed, so Windows SmartScreen or application-control policies
   (WDAC/AppLocker) may block them. For managed deployment, sign the MSI and executable with your organisation's
   certificate, or allow-list them by hash or publisher.
-* **Default key.** Files without a file password protect saved passwords only with the public default key (§4).
-  Use *Require a password on connection files* or *Don't save passwords*.
+* **Default key (mRemoteNG format only).** mRemoteNG-format files without a file password protect saved
+  passwords only with the public default key (§4). Convert to `.mcxml`, or use *Require a password on
+  connection files* or *Don't save passwords*.
 * **Server authentication defaults.** New RDP connections default to *Warn me if authentication fails*.
   Connections imported from mRemoteNG keep their own setting for compatibility, and mRemoteNG's default
   ("always connect") doesn't verify server certificates, so "warn me" or "don't connect" is recommended there too.

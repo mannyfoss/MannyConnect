@@ -1,5 +1,13 @@
 namespace MannyConnect.Core.Model;
 
+public enum FileFormat
+{
+    /// <summary>mRemoteNG's confCons.xml (PBKDF2 per value; default key when there is no file password).</summary>
+    MRemoteNG,
+    /// <summary>MannyConnect's .mcxml (Argon2id once per file, AES-256-GCM per value, no default key).</summary>
+    MannyConnect,
+}
+
 /// <summary>An open connections file (confCons.xml) and its tree.</summary>
 public sealed class ConnectionFile
 {
@@ -33,6 +41,15 @@ public sealed class ConnectionFile
     public const int DefaultKdfIterations = 50000;
     public string EncryptionEngine { get; set; } = "AES";
     public string BlockCipherMode { get; set; } = "GCM";
+
+    /// <summary>The format the file was loaded from or last saved as.</summary>
+    public FileFormat Format { get; set; } = FileFormat.MRemoteNG;
+
+    /// <summary>The .mcxml key derived from <see cref="CustomPassword"/> (kept so saving doesn't re-run Argon2).</summary>
+    internal Serialization.McxmlKey? McxmlKey { get; set; }
+
+    /// <summary>Saved passwords that couldn't be decrypted when the file was loaded (damaged or tampered with).</summary>
+    public int UnreadableSecrets { get; set; }
 
     /// <summary>ConfVersion of the file as it was loaded (informational).</summary>
     public double LoadedVersion { get; set; } = 2.6;

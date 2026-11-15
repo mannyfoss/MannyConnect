@@ -124,6 +124,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         {
             var count = File.Root.CountConnections();
             var parts = new List<string> { File.FilePath ?? "Not saved yet", count == 1 ? "1 connection" : $"{count} connections" };
+            parts.Add(File.Format == FileFormat.MannyConnect ? "MannyConnect format" : "mRemoteNG format");
             if (File.IsPasswordProtected) parts.Add("password protected");
             if (File.FullFileEncryption) parts.Add("fully encrypted");
             return string.Join("  ·  ", parts);
@@ -136,7 +137,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     public bool PolicyActive => Policy.Current.IsActive;
     public string PolicyText => $"Managed by your organisation: {Policy.Current.Describe()}.";
 
-    public bool ShowUnprotectedWarning => !File.IsPasswordProtected && !Policy.Current.DisableSavingPasswords && File.Root.Descendants().Any(n =>
+    public bool ShowUnprotectedWarning => File.Format == FileFormat.MRemoteNG && !File.IsPasswordProtected && !Policy.Current.DisableSavingPasswords && File.Root.Descendants().Any(n =>
         !string.IsNullOrEmpty(n.GetOwn("Password")) || !string.IsNullOrEmpty(n.GetOwn("RDGatewayPassword")) ||
         !string.IsNullOrEmpty(n.GetOwn("VNCProxyPassword")));
 
@@ -244,7 +245,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
             AllowMultiple = false,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Connection files (*.xml)") { Patterns = new[] { "*.xml" } },
+                new FilePickerFileType("Connection files (*.mcxml, *.xml)") { Patterns = new[] { "*.mcxml", "*.xml" } },
                 FilePickerFileTypes.All,
             },
         });
@@ -312,7 +313,8 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     [RelayCommand]
     private async Task SaveAs()
     {
-        var path = await PickSaveFileAsync("Save connections as", File.FilePath is null ? "confCons.xml" : Path.GetFileName(File.FilePath));
+        var suggested = File.FilePath is null ? "connections.mcxml" : Path.GetFileName(File.FilePath);
+        var path = await PickSaveFileAsync("Save connections as", suggested);
         if (path is null) return;
         _backupMade = false;
         SaveInternal(path, quiet: false);
@@ -341,7 +343,17 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         OnPropertyChanged(nameof(ShowUnprotectedWarning));
         OnPropertyChanged(nameof(FileInfoText));
         MarkDirty();
-        if (File.FilePath is not null) SaveInternal(File.FilePath, quiet: true);
+        var pending = _pendingPasswordSavePath;
+        _pendingPasswordSavePath = null;
+        if (pending is not null && File.IsPasswordProtected)
+        {
+            SaveInternal(pending, quiet: false);
+            Settings.AddRecent(pending);
+            Settings.Save();
+            RefreshRecent();
+            RaiseFileChanged();
+        }
+        else if (File.FilePath is not null) SaveInternal(File.FilePath, quiet: true);
     }
 
     private async Task OpenFileAsync(string path)
@@ -355,6 +367,8 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
             Settings.Save();
             RefreshRecent();
             AddLog("Info", $"Opened {path} ({file.Root.CountConnections()} connections, format {file.LoadedVersion:0.0}).");
+            if (file.UnreadableSecrets > 0)
+                AddLog("Warning", $"{file.UnreadableSecrets} saved password(s) in this file couldn't be decrypted (damaged or changed outside MannyConnect) and were left empty.");
             if (ShowUnprotectedWarning)
                 AddLog("Warning", "This file contains saved passwords but has no file password. Without one, the passwords are " +
                                   "encrypted with mRemoteNG's publicly known default key. Set one in File → Password protection.");
@@ -432,12 +446,69 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
             OnPropertyChanged(nameof(WindowTitle));
             OnPropertyChanged(nameof(FileInfoText));
         }
+        catch (FilePasswordRequiredException ex)
+        {
+            StatusText = "Not saved: set a file password to keep saved passwords";
+            if (_pendingPasswordSavePath != path)
+            {
+                _pendingPasswordSavePath = path;
+                AddLog("Warning", ex.Message);
+                Dispatcher.UIThread.Post(() => SetFilePasswordCommand.Execute(null));
+            }
+        }
         catch (Exception ex)
         {
             AddLog("Error", $"Saving failed: {ex.Message}");
             StatusText = "Saving failed – see Log";
         }
     }
+
+    /// <summary>An .mcxml save waiting for the user to set a file password.</summary>
+    private string? _pendingPasswordSavePath;
+
+    [RelayCommand]
+    private async Task ConvertToMcxml()
+    {
+        if (_window is null) return;
+        if (File.Format == FileFormat.MannyConnect && File.FilePath is not null)
+        {
+            await Dialogs.Message(_window, "MannyConnect format", "This file is already in MannyConnect's format.");
+            return;
+        }
+        var ok = await Dialogs.Confirm(_window, "Convert to MannyConnect format",
+            "MannyConnect's own format (.mcxml) protects saved passwords much more strongly than mRemoteNG's: " +
+            "Argon2id key derivation and AES-256 encryption, with no publicly known default key. It needs a file password.\n\n" +
+            "A copy is saved as .mcxml next to this file; the original stays as it is. mRemoteNG can't open .mcxml files, " +
+            "so keep using the original (or File → Save as… an mRemoteNG file) for anyone still on mRemoteNG.",
+            "Convert", "Cancel");
+        if (ok != true) return;
+        if (!File.IsPasswordProtected)
+        {
+            var pw = await Dialogs.SetFilePassword(_window, currentlyProtected: false);
+            if (string.IsNullOrEmpty(pw)) return;
+            File.CustomPassword = pw;
+        }
+        var target = File.FilePath is null ? null : Path.ChangeExtension(File.FilePath, ".mcxml");
+        if (target is null || System.IO.File.Exists(target))
+            target = await PickSaveFileAsync("Save as MannyConnect file", target is null ? "connections.mcxml" : Path.GetFileName(target));
+        if (target is null) return;
+        if (!McxmlSerializer.IsMcxmlPath(target)) target += McxmlSerializer.Extension;
+        var original = File.FilePath;
+        _backupMade = false;
+        SaveInternal(target, quiet: true);
+        if (File.Format != FileFormat.MannyConnect) return;
+        Settings.AddRecent(target);
+        Settings.Save();
+        RefreshRecent();
+        AddLog("Info", $"Converted to MannyConnect format: {target}" + (original is null ? "." : $" (the original {Path.GetFileName(original)} is unchanged)."));
+        RaiseFileChanged();
+        await Dialogs.Message(_window, "Converted", $"Saved as {Path.GetFileName(target)}. MannyConnect will open this file from now on.");
+    }
+
+    private static readonly FilePickerFileType McxmlFileType =
+        new("MannyConnect file, stronger encryption (*.mcxml)") { Patterns = new[] { "*.mcxml" } };
+    private static readonly FilePickerFileType MRemoteNgFileType =
+        new("mRemoteNG connection file (*.xml)") { Patterns = new[] { "*.xml" } };
 
     private async Task<string?> PickSaveFileAsync(string title, string suggestedName)
     {
@@ -446,9 +517,11 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         {
             Title = title,
             SuggestedFileName = suggestedName,
-            DefaultExtension = "xml",
+            DefaultExtension = McxmlSerializer.IsMcxmlPath(suggestedName) ? "mcxml" : "xml",
             ShowOverwritePrompt = true,
-            FileTypeChoices = new[] { new FilePickerFileType("Connection files (*.xml)") { Patterns = new[] { "*.xml" } } },
+            FileTypeChoices = McxmlSerializer.IsMcxmlPath(suggestedName)
+                ? new[] { McxmlFileType, MRemoteNgFileType }
+                : new[] { MRemoteNgFileType, McxmlFileType },
         });
         return file?.TryGetLocalPath();
     }

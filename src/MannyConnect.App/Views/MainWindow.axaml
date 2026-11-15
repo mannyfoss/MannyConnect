@@ -83,6 +83,7 @@
             <MenuItem Header="_Import connections…" Command="{Binding ImportFileCommand}" />
             <Separator />
             <MenuItem Header="_Password protection…" Command="{Binding SetFilePasswordCommand}" />
+            <MenuItem Header="Convert to _MannyConnect format…" Command="{Binding ConvertToMcxmlCommand}" />
             <MenuItem Header="Encrypt entire file">
               <MenuItem.Icon>
                 <CheckBox IsChecked="{Binding FullFileEncryption}" IsHitTestVisible="False" />
