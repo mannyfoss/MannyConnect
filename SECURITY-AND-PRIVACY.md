@@ -51,7 +51,9 @@ off in Settings, and administrators can turn it off for everyone with the *Don't
 | Protocol | In MannyConnect | Encryption in transit |
 |---|---|---|
 | RDP (Windows) | Microsoft Remote Desktop ActiveX control (same engine as `mstsc`) in a tab | TLS / CredSSP (NLA) as negotiated with the server. Server certificate checking follows the connection's *Server authentication* setting |
-| RDP (Linux) | FreeRDP (`xfreerdp`) embedded in a tab | TLS / NLA, as above |
+| RDP (macOS, Linux), built-in client (default when included) | `mannyconnect-rdp`, a separate helper program built from FreeRDP 3 and OpenSSL 3.5 and shipped with MannyConnect, drawn in a tab | TLS / NLA, as above. Certificates the system doesn't trust are shown to the user with their SHA-256 fingerprint; a trusted certificate is remembered (in FreeRDP's format, in MannyConnect's settings folder) and a changed one triggers a warning. *Don't connect if authentication fails* refuses untrusted certificates outright |
+| RDP (Linux), external client | FreeRDP (`xfreerdp`) installed by the user, embedded in a tab or in its own window | TLS / NLA, as above (FreeRDP trusts a server's certificate on first use) |
+| RDP (macOS), external client | Windows App, in its own window | As configured in Windows App |
 | SSH v2 | Built-in terminal (SSH.NET) | SSH encryption. Host keys are verified: the user confirms unknown keys and is warned when a known key changes |
 | VNC | Built-in viewer (MarcusW.VncClient) | **None** beyond the VNC password challenge. Use through a VPN or SSH tunnel, or block by policy |
 | Telnet, rlogin, raw TCP | Built-in terminal | **None.** The app logs a warning on each use. Recommended to block by policy (§6) |
@@ -88,6 +90,12 @@ off in Settings, and administrators can turn it off for everyone with the *Don't
   * FreeRDP 3: all arguments, including passwords, go through a private environment variable
     (`/args-from:env:`). FreeRDP 2: the password goes on standard input. With FreeRDP 2 only, an RD Gateway
     password still appears on the command line.
+  * Built-in RDP client (macOS, Linux): the same private environment variable, which the helper clears as soon as
+    it has read it. The remote screen is exchanged through a file in a folder only the user can open
+    (`/dev/shm` on Linux, the per-user temporary folder on macOS), deleted as soon as it's mapped; MannyConnect
+    only accepts screen files from that session's folder. Clipboard text is exchanged only while the session is
+    open: remote copies go to the local clipboard, and local text is offered to the server when the RDP tab gets
+    the keyboard focus.
 * **Clipboard.** "Copy password" clears the clipboard after 30 seconds if it still holds the password. Remote
   programs can't read or write the local clipboard through terminal escape sequences (OSC 52 is disabled).
 * **Pasting into terminals.** Bracketed paste is used when the remote shell supports it, and escape characters
@@ -117,9 +125,13 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
 
 ### Residual risks and limitations
 
-* **Unsigned binaries.** Release builds aren't code-signed, so Windows SmartScreen or application-control policies
-  (WDAC/AppLocker) may block them. For managed deployment, sign the MSI and executable with your organisation's
-  certificate, or allow-list them by hash or publisher.
+* **Unsigned binaries.** Release builds aren't code-signed yet (planned: see `docs/CODE-SIGNING.md`), so Windows
+  SmartScreen or application-control policies (WDAC/AppLocker) may block them. For managed deployment, sign the MSI
+  and executable with your organisation's certificate, or allow-list them by hash or publisher.
+* **Bundled native code (macOS, Linux).** The built-in RDP client contains its own copies of FreeRDP and OpenSSL,
+  so their security fixes arrive with MannyConnect updates rather than OS updates. Both are pinned in
+  `native/build.sh` and should be updated for every release. Organisations that prefer OS-managed packages can
+  choose the external client (Linux: the distribution's FreeRDP).
 * **Default key (mRemoteNG format only).** mRemoteNG-format files without a file password protect saved
   passwords only with the public default key (§4). Convert to `.mcxml`, or use *Require a password on
   connection files* or *Don't save passwords*.
@@ -186,7 +198,9 @@ can send anonymous *build-time* statistics from the developer's machine; the bui
 | Avalonia.Controls.WebView | 12.1.2 | MIT | Hosting the system web engine in web tabs |
 | Microsoft.Web.WebView2 (Core only, Windows) | 1.0.4314.35 | BSD-3-Clause | Accepting web certificates the user trusted |
 | WebView2 Runtime / WebKit / WebKitGTK (part of the OS) | OS-provided | Microsoft / LGPL-2.1 | Web engine for web tabs |
-| FreeRDP (system package, Linux) | 2.x / 3.x | Apache 2.0 | RDP on Linux |
+| FreeRDP (system package, Linux) | 2.x / 3.x | Apache 2.0 | External RDP client on Linux |
+| FreeRDP, built from source into `mannyconnect-rdp` | 3.33.0 | Apache 2.0 | Built-in RDP client (macOS, Linux). A separate program, MIT licensed, never linked into MannyConnect |
+| OpenSSL, built from source into `mannyconnect-rdp` | 3.5.9 (LTS) | Apache 2.0 | TLS for the built-in RDP client |
 
 ## 9. Suggested steps for a school or the Department
 

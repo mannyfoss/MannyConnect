@@ -42,7 +42,8 @@ The first removes the "downloaded from the internet" flag; the second signs the 
 dotnet run --project src/MannyConnect.App
 ```
 
-**Linux requirements:** for RDP tabs, install FreeRDP (`sudo apt install freerdp3-x11`, or `freerdp2-x11`).
+**Linux requirements:** none for RDP with the built-in client. For the external client, install FreeRDP
+(`sudo apt install freerdp3-x11`, or `freerdp2-x11`).
 
 **Build packages:** `.\build.ps1` (Windows) or `./build.sh` (Linux/macOS) runs the tests and publishes a
 self-contained single-file app to `publish/<platform>/`. Add `-All` / `--all` to build for every platform.
@@ -77,7 +78,7 @@ Like mRemoteNG, connections open in **tabs** next to the always-present *Connect
 | **SSH v2** | Built-in xterm-compatible terminal tab (SSH.NET): 256 colours, mouse, scrollback, resize, and copy/paste with Ctrl+Shift+C / Ctrl+Shift+V or right-click. It authenticates with the saved password, keyboard-interactive or your `~/.ssh` keys (unencrypted `id_ed25519` / `id_ecdsa` / `id_rsa`). Host keys are verified and remembered, like OpenSSH's known_hosts. |
 | **Telnet / raw TCP** | Built-in terminal tab, with terminal type and window size negotiation. |
 | **VNC** | Built-in viewer tab: fit-to-window or 1:1 scrolling, view-only mode and a Ctrl+Alt+Del button. |
-| **RDP** | **Windows:** a tab hosting Microsoft's Remote Desktop ActiveX control, the same engine as mstsc and mRemoteNG (via [RoyalApps.Community.Rdp.WinForms](https://github.com/royalapplications/royalapps-community-rdp)). **Linux:** FreeRDP (`xfreerdp3`/`xfreerdp`) embedded in a tab. The remote desktop follows the tab's size, and FreeRDP is ended with the tab, or by the kernel if MannyConnect crashes. **macOS:** Windows App / Microsoft Remote Desktop in its own window. |
+| **RDP** | **Windows:** a tab hosting Microsoft's Remote Desktop ActiveX control, the same engine as mstsc and mRemoteNG (via [RoyalApps.Community.Rdp.WinForms](https://github.com/royalapplications/royalapps-community-rdp)). **macOS and Linux:** choose in **Settings → General → RDP client**. *Built-in* (the default when included): a FreeRDP-based client that ships with MannyConnect, needs nothing installed and always opens in a tab; the remote desktop follows the tab's size, with clipboard text and drive redirection (see [native/README.md](native/README.md) for what it doesn't do yet). *External*: on Linux, your installed `xfreerdp3`/`xfreerdp`, embedded in a tab or in its own window; on macOS, Windows App in its own window. |
 | **SSH v1, rlogin** | PuTTY on Windows, or your terminal elsewhere. |
 | **HTTP(S)** | A browser tab using the system's web engine (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux: `sudo apt install libwebkit2gtk-4.1-0`), with back/forward, an address bar, *Copy user name/password* and *Open in your default browser*. Self-signed certificates (switches, printers, iLO…) are shown with their fingerprint to trust once or remember, like SSH host keys. Downloads (config backups, firmware…) are saved to your Downloads folder. Falls back to the default browser if the engine isn't installed. |
 
@@ -193,6 +194,9 @@ and XTerm.NET (MIT), [SSH.NET](https://github.com/sshnet/SSH.NET) (MIT),
 code was adapted from its Avalonia package), [BouncyCastle](https://www.bouncycastle.org/csharp/) (MIT),
 CommunityToolkit.Mvvm (MIT), [Avalonia WebView](https://www.nuget.org/packages/Avalonia.Controls.WebView) (MIT),
 the Microsoft WebView2 SDK (BSD-3-Clause, Windows only), and Material Design Icons (Apache 2.0).
+On macOS and Linux, the built-in RDP client (`mannyconnect-rdp`, MIT) is a separate program containing
+[FreeRDP](https://www.freerdp.com) and [OpenSSL](https://www.openssl-library.org) (both Apache 2.0); their licences
+ship in `licenses/rdp/`.
 
 ## Credits
 

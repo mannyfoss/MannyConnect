@@ -870,6 +870,8 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     /// <summary>True when this connection opens in a tab inside MannyConnect.</summary>
     public bool OpensInTab(ConnectionNode node)
     {
+        // The built-in RDP client only runs in a tab, so choosing it means a tab.
+        if (node.Protocol == ProtocolType.RDP && UsesBuiltinRdp) return true;
         if (!Settings.EmbedSessions) return false;
         switch (node.Protocol)
         {
@@ -891,6 +893,10 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         }
     }
 
+    /// <summary>macOS and Linux: RDP uses the bundled FreeRDP client (Settings → General, and whether this build includes it).</summary>
+    public bool UsesBuiltinRdp =>
+        !OperatingSystem.IsWindows() && RdpHelper.Resolve(Settings.RdpClient, RdpHelper.Find() is not null) == RdpEngine.Builtin;
+
     private async Task OpenTabAsync(ConnectionNode node)
     {
         SessionTab tab;
@@ -900,7 +906,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         }
         else if (node.Protocol == ProtocolType.RDP)
         {
-            tab = new RdpTab(this, node, Settings);
+            tab = UsesBuiltinRdp ? new BuiltinRdpTab(this, node, Settings) : new RdpTab(this, node, Settings);
         }
         else if (node.Protocol is ProtocolType.HTTP or ProtocolType.HTTPS)
         {
@@ -1076,6 +1082,11 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     /// <summary>0 = cancel, 1 = continue once, 2 = trust and remember, 3 = open in the default browser.</summary>
     public Task<int> AskWebCertificateAsync(CertificateProbe probe, bool changed) =>
         Dispatcher.UIThread.InvokeAsync(async () => _window is null ? 0 : await Dialogs.WebCertificate(_window, probe, changed));
+
+    /// <summary>An RDP server certificate the built-in client doesn't trust: 0 = cancel, 1 = connect once, 2 = trust and remember.</summary>
+    public Task<int> AskRdpCertificateAsync(string host, int port, string label, string fingerprint, bool changed) =>
+        Dispatcher.UIThread.InvokeAsync(async () =>
+            _window is null ? 0 : await Dialogs.HostKey(_window, host, port, label, fingerprint, changed));
 
     /// <summary>Opens a page from a web tab (a pop-up or "open in new window" link) in another tab.</summary>
     public void OpenWebTab(ConnectionNode node, Uri uri)

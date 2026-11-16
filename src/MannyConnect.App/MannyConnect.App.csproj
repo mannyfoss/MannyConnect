@@ -57,4 +57,19 @@
     <ProjectReference Include="..\MannyConnect.Core\MannyConnect.Core.csproj" />
   </ItemGroup>
 
+  <!--
+    Built-in RDP client for macOS and Linux: native/build.sh <rid> (or the "Built-in RDP helper" GitHub workflow)
+    puts mannyconnect-rdp and its licences in native/out/<rid>/. When that exists for the runtime being published,
+    it's copied next to the MannyConnect executable (never into the single-file bundle: it's a separate program).
+  -->
+  <PropertyGroup>
+    <RdpHelperDir>$(MSBuildThisFileDirectory)..\..\native\out\$(RuntimeIdentifier)\</RdpHelperDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != '' And !$(RuntimeIdentifier.StartsWith('win')) And Exists('$(RdpHelperDir)mannyconnect-rdp')">
+    <None Include="$(RdpHelperDir)mannyconnect-rdp" Link="mannyconnect-rdp"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="$(RdpHelperDir)licenses\**" Link="licenses\rdp\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,63 @@
+# Builds mannyconnect-rdp, the built-in RDP client for macOS and Linux (native/), for every platform.
+# Download the artefacts into native/out/<rid>/ before building release packages (see native/README.md).
+name: Built-in RDP helper
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "native/**"
+      - ".github/workflows/native-rdp.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, os: ubuntu-22.04 }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm }
+          - { rid: osx-arm64, os: macos-15 }
+          - { rid: osx-x64, os: macos-15 } # cross-compiled on Apple silicon
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config perl git zlib1g-dev
+
+      - name: Install build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja pkg-config cmake || true
+
+      - name: Cache OpenSSL and FreeRDP builds
+        uses: actions/cache@v4
+        with:
+          path: native/work/${{ matrix.rid }}/prefix
+          key: native-${{ matrix.rid }}-${{ hashFiles('native/build.sh') }}
+
+      - name: Build
+        run: bash native/build.sh ${{ matrix.rid }}
+
+      - name: Check it starts and refuses to run outside MannyConnect
+        if: matrix.rid != 'osx-x64'
+        run: |
+          native/out/${{ matrix.rid }}/mannyconnect-rdp --version
+          set +e; native/out/${{ matrix.rid }}/mannyconnect-rdp /v:192.0.2.1; test $? -eq 2
+
+      - name: Show linked libraries
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then ldd native/out/${{ matrix.rid }}/mannyconnect-rdp; else otool -L native/out/${{ matrix.rid }}/mannyconnect-rdp; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mannyconnect-rdp-${{ matrix.rid }}
+          path: native/out/${{ matrix.rid }}
+          if-no-files-found: error

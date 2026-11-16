@@ -200,10 +200,14 @@ public sealed class Launcher
     /// <summary>
     /// FreeRDP command-line arguments for a connection (everything except the password, which goes via stdin).
     /// When <paramref name="embedSize"/> is set the session is sized for a tab instead of its own window.
+    /// <paramref name="builtin"/> builds arguments for the bundled helper (mannyconnect-rdp), which asks
+    /// MannyConnect about unknown certificates instead of trusting them on first use, and has no printer or
+    /// smart card support.
     /// </summary>
-    public static List<string> BuildFreeRdpArgs(ConnectionNode node, bool v3, (int W, int H)? embedSize = null)
+    public static List<string> BuildFreeRdpArgs(ConnectionNode node, bool v3, (int W, int H)? embedSize = null, bool builtin = false)
     {
-        var args = new List<string> { $"/v:{node.Hostname.Trim()}:{node.Port}", $"/t:{node.Name}" };
+        var args = new List<string> { $"/v:{node.Hostname.Trim()}:{node.Port}" };
+        if (!builtin) args.Add($"/t:{node.Name}");
         if (!string.IsNullOrEmpty(node.Username)) args.Add($"/u:{node.Username}");
         if (!string.IsNullOrEmpty(node.Domain)) args.Add($"/d:{node.Domain}");
 
@@ -229,12 +233,12 @@ public sealed class Launcher
 
         var auth = node.Get("RDPAuthenticationLevel");
         if (auth == "NoAuth") args.Add(v3 ? "/cert:ignore" : "/cert-ignore");
-        else args.Add(v3 ? "/cert:tofu" : "/cert-tofu");
+        else if (!builtin) args.Add(v3 ? "/cert:tofu" : "/cert-tofu");
 
         args.Add("+clipboard");
         if (B(node, "RedirectDiskDrives")) args.Add("+home-drive");
-        if (B(node, "RedirectPrinters")) args.Add("/printer");
-        if (B(node, "RedirectSmartCards")) args.Add("/smartcard");
+        if (B(node, "RedirectPrinters") && !builtin) args.Add("/printer");
+        if (B(node, "RedirectSmartCards") && !builtin) args.Add("/smartcard");
         if (node.Get("RedirectSound") == "BringToThisComputer") args.Add("/sound");
         args.Add(B(node, "DisplayWallpaper") ? "+wallpaper" : "-wallpaper");
         args.Add(B(node, "DisplayThemes") ? "+themes" : "-themes");

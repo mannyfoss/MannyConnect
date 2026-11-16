@@ -28,6 +28,17 @@ public enum PasteWarning
     Never,
 }
 
+/// <summary>Which RDP client macOS and Linux use. Windows always uses Microsoft's RDP control or mstsc.</summary>
+public enum RdpClientChoice
+{
+    /// <summary>The built-in client when this build includes it, otherwise the external one.</summary>
+    Automatic,
+    /// <summary>The FreeRDP-based client bundled with MannyConnect, in a tab.</summary>
+    Builtin,
+    /// <summary>xfreerdp on Linux (in a tab or its own window), Windows App on macOS.</summary>
+    External,
+}
+
 public sealed class AppSettings
 {
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
@@ -54,6 +65,8 @@ public sealed class AppSettings
     public bool EmbedSessions { get; set; } = true;
     /// <summary>Open RDP in tabs too (Windows: Microsoft RDP control; Linux: embedded FreeRDP).</summary>
     public bool EmbedRdp { get; set; } = true;
+    /// <summary>macOS and Linux: the bundled FreeRDP client or an external one.</summary>
+    public RdpClientChoice RdpClient { get; set; } = RdpClientChoice.Automatic;
 
     /// <summary>Open HTTP/HTTPS connections in a built-in browser tab (the system's web engine).</summary>
     public bool EmbedWeb { get; set; } = true;

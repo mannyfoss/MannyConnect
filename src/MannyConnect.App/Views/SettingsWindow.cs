@@ -20,6 +20,16 @@ public sealed class SettingsWindow : Window
     private readonly CheckBox _embed = new() { Content = "Open SSH, Telnet and VNC connections in tabs (built-in clients)" };
     private readonly CheckBox _embedRdp = new() { Content = "Open RDP connections in tabs (Windows and Linux)" };
     private readonly CheckBox _embedWeb = new() { Content = "Open web pages (HTTP/HTTPS) in tabs" };
+    private readonly ComboBox _rdpClient = new()
+    {
+        ItemsSource = new[]
+        {
+            "Automatic: built-in when included (recommended)",
+            "Built-in (FreeRDP included with MannyConnect, in a tab)",
+            OperatingSystem.IsMacOS() ? "External: Windows App, in its own window" : "External: xfreerdp installed on this computer",
+        },
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+    };
     private readonly CheckBox _checkUpdates = new() { Content = "Check GitHub for new versions (once a day; never downloads anything)" };
     private readonly TextBox _termFont = new();
     private readonly ComboBox _pasteWarning = new()
@@ -66,6 +76,7 @@ public sealed class SettingsWindow : Window
         _embed.IsChecked = settings.EmbedSessions;
         _embedRdp.IsChecked = settings.EmbedRdp;
         _embedWeb.IsChecked = settings.EmbedWeb;
+        _rdpClient.SelectedIndex = (int)settings.RdpClient;
         _checkUpdates.IsChecked = settings.CheckForUpdates && !Policy.Current.DisableUpdateCheck;
         _checkUpdates.IsEnabled = !Policy.Current.DisableUpdateCheck;
         _termFont.Text = settings.TerminalFontFamily;
@@ -142,10 +153,22 @@ public sealed class SettingsWindow : Window
         p.Children.Add(_embed);
         p.Children.Add(_embedRdp);
         p.Children.Add(_embedWeb);
-        p.Children.Add(Note("When off, connections open in their own client window. RDP tabs use Microsoft's Remote Desktop control on Windows " +
-                            "and FreeRDP (xfreerdp) on Linux; macOS always uses Windows App. Web tabs use the system's browser engine " +
-                            "(Edge WebView2, Safari's WebKit or WebKitGTK); without it, pages open in your default browser. " +
-                            "SSH connections that name a saved PuTTY session still open in PuTTY on Windows."));
+        p.Children.Add(Note("When off, connections open in their own client window. RDP tabs use Microsoft's Remote Desktop control on Windows. " +
+                            "Web tabs use the system's browser engine (Edge WebView2, Safari's WebKit or WebKitGTK); without it, pages " +
+                            "open in your default browser. SSH connections that name a saved PuTTY session still open in PuTTY on Windows."));
+        if (!OperatingSystem.IsWindows())
+        {
+            p.Children.Add(Label("RDP client"));
+            p.Children.Add(_rdpClient);
+            var included = Core.Launching.RdpHelper.Find() is not null;
+            p.Children.Add(Note((included
+                                    ? "This copy of MannyConnect includes the built-in client. "
+                                    : "This copy of MannyConnect doesn't include the built-in client, so the external one is used. ") +
+                                "The built-in client always opens in a tab and needs nothing else installed. " +
+                                (OperatingSystem.IsMacOS()
+                                    ? "The external client is Microsoft's Windows App, in its own window."
+                                    : "The external client is xfreerdp (sudo apt install freerdp3-x11), in a tab when \"Open RDP connections in tabs\" is on.")));
+        }
         p.Children.Add(Label("Pasting into terminals"));
         p.Children.Add(Note("Ask before pasting several lines:"));
         p.Children.Add(_pasteWarning);
@@ -196,7 +219,7 @@ public sealed class SettingsWindow : Window
         p.Children.Add(PathRow(_vnc, "Locate VNC viewer"));
 
         p.Children.Add(Label("macOS"));
-        p.Children.Add(Note("RDP opens a .rdp file in Windows App (Microsoft Remote Desktop); SSH and Telnet open in Terminal."));
+        p.Children.Add(Note("With the external RDP client, a .rdp file opens in Windows App (Microsoft Remote Desktop); SSH and Telnet open in Terminal."));
         return p;
     }
 
@@ -310,6 +333,7 @@ public sealed class SettingsWindow : Window
         _settings.EmbedSessions = _embed.IsChecked == true;
         _settings.EmbedRdp = _embedRdp.IsChecked == true;
         _settings.EmbedWeb = _embedWeb.IsChecked == true;
+        _settings.RdpClient = (RdpClientChoice)Math.Max(0, _rdpClient.SelectedIndex);
         if (!Policy.Current.DisableUpdateCheck) _settings.CheckForUpdates = _checkUpdates.IsChecked == true;
         if (!string.IsNullOrWhiteSpace(_termFont.Text)) _settings.TerminalFontFamily = _termFont.Text.Trim();
         _settings.TerminalFontSize = (double)(_termSize.Value ?? 14);

@@ -13,7 +13,8 @@ namespace MannyConnect.App.Sessions;
 
 /// <summary>
 /// RDP inside a tab. Windows hosts Microsoft's Remote Desktop ActiveX control (the engine behind mstsc,
-/// as in mRemoteNG); Linux embeds FreeRDP into the tab.
+/// as in mRemoteNG); Linux embeds an external xfreerdp window into the tab. The built-in client for macOS and
+/// Linux is <see cref="BuiltinRdpTab"/>.
 /// </summary>
 public sealed class RdpTab : SessionTab
 {
@@ -188,18 +189,9 @@ public sealed class RdpTab : SessionTab
     {
         string? last;
         lock (_errors) last = _errors.LastOrDefault(l => !l.Contains("WTSVirtualChannel") && !l.Contains("rdpdr"));
-        var text = string.Join("\n", _errors).ToLowerInvariant();
-        if (text.Contains("logon_failure") || text.Contains("authentication_failed") || text.Contains("authentication failure"))
-            return "the user name or password was rejected.";
-        if (text.Contains("connection refused") || text.Contains("errconnect_connect_failed") || text.Contains("no route to host"))
-            return "nothing answered on that address and port.";
-        if (text.Contains("connect_transport_failed") || text.Contains("bio_read"))
-            return "the server closed the connection. This can mean the user name or password was rejected, or the server " +
-                   "only accepts other security settings (try toggling \"Use CredSSP (NLA)\").";
-        if (text.Contains("dns") || text.Contains("name or service not known"))
-            return "host name not found.";
-        if (text.Contains("security negotiation") || text.Contains("nego"))
-            return "security negotiation failed (try turning \"Use CredSSP (NLA)\" on or off).";
+        string all;
+        lock (_errors) all = string.Join("\n", _errors);
+        if (FreeRdpErrors.Describe(all) is { } known) return known;
         if (last is not null)
         {
             var i = last.IndexOf("]: ", StringComparison.Ordinal);
