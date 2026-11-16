@@ -8,6 +8,8 @@ find_package(FreeRDP-Client 3 REQUIRED)
 
 add_executable(mannyconnect-rdp mannyconnect-rdp.c)
 set_property(TARGET mannyconnect-rdp PROPERTY C_STANDARD 11)
+# Apple clang rejects these anyway; make Linux builds catch them too.
+target_compile_options(mannyconnect-rdp PRIVATE -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types)
 
 # Target names differ slightly between FreeRDP 3 releases.
 foreach(candidate freerdp-client freerdp-client3)
