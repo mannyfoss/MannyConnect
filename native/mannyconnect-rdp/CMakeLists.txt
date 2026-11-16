@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.16)
 project(mannyconnect-rdp C)
 
 # FreeRDP 3, WinPR and the client library, built as static libraries by native/build.sh.
-find_package(WinPR3 REQUIRED)
-find_package(FreeRDP3 REQUIRED)
-find_package(FreeRDP-Client3 REQUIRED)
+find_package(WinPR 3 REQUIRED)
+find_package(FreeRDP 3 REQUIRED)
+find_package(FreeRDP-Client 3 REQUIRED)
 
 add_executable(mannyconnect-rdp mannyconnect-rdp.c)
 set_property(TARGET mannyconnect-rdp PROPERTY C_STANDARD 11)
