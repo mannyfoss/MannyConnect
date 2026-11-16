@@ -8,3 +8,4 @@ installer/out/
 native/work/
 native/out/
 *.log
+__pycache__/
