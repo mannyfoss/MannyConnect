@@ -40,7 +40,7 @@ jobs:
       - name: Cache OpenSSL and FreeRDP builds
         uses: actions/cache@v4
         with:
-          path: native/work/${{ matrix.rid }}/prefix
+          path: native/work/${{ matrix.rid }}/prefix-*
           key: native-${{ matrix.rid }}-${{ hashFiles('native/build.sh') }}
 
       - name: Build

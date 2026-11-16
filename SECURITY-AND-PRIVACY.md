@@ -199,7 +199,7 @@ can send anonymous *build-time* statistics from the developer's machine; the bui
 | Microsoft.Web.WebView2 (Core only, Windows) | 1.0.4314.35 | BSD-3-Clause | Accepting web certificates the user trusted |
 | WebView2 Runtime / WebKit / WebKitGTK (part of the OS) | OS-provided | Microsoft / LGPL-2.1 | Web engine for web tabs |
 | FreeRDP (system package, Linux) | 2.x / 3.x | Apache 2.0 | External RDP client on Linux |
-| FreeRDP, built from source into `mannyconnect-rdp` | 3.33.0 | Apache 2.0 | Built-in RDP client (macOS, Linux). A separate program, MIT licensed, never linked into MannyConnect |
+| FreeRDP, built from source into `mannyconnect-rdp` | 3.33.1 | Apache 2.0 | Built-in RDP client (macOS, Linux). A separate program, MIT licensed, never linked into MannyConnect |
 | OpenSSL, built from source into `mannyconnect-rdp` | 3.5.9 (LTS) | Apache 2.0 | TLS for the built-in RDP client |
 
 ## 9. Suggested steps for a school or the Department

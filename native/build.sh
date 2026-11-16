@@ -12,12 +12,15 @@
 set -euo pipefail
 
 RID="${1:?usage: native/build.sh <linux-x64|linux-arm64|osx-arm64|osx-x64>}"
-FREERDP_VERSION="${FREERDP_VERSION:-3.33.0}"
+FREERDP_VERSION="${FREERDP_VERSION:-3.33.1}"
 OPENSSL_VERSION="${OPENSSL_VERSION:-3.5.9}"
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
 WORK="$ROOT/work/$RID"
-PREFIX="$WORK/prefix"
+# One prefix per version pair, so changing either version rebuilds from clean sources.
+PREFIX="$WORK/prefix-openssl$OPENSSL_VERSION-freerdp$FREERDP_VERSION"
+OSSL_SRC="$WORK/openssl-$OPENSSL_VERSION"
+RDP_SRC="$WORK/FreeRDP-$FREERDP_VERSION"
 OUT="$ROOT/out/$RID"
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 CMAKE_EXTRA=()
@@ -37,16 +40,16 @@ fi
 
 mkdir -p "$WORK" "$OUT/licenses"
 
-fetch() { # fetch <dir> <git url> <tag>
-  if [[ ! -d "$WORK/$1" ]]; then
-    git -c advice.detachedHead=false clone --depth 1 --branch "$3" "$2" "$WORK/$1"
+fetch() { # fetch <folder> <git url> <tag>
+  if [[ ! -d "$1" ]]; then
+    git -c advice.detachedHead=false clone --depth 1 --branch "$3" "$2" "$1"
   fi
 }
 
 echo "== OpenSSL $OPENSSL_VERSION ($OPENSSL_TARGET)"
-fetch openssl https://github.com/openssl/openssl.git "openssl-$OPENSSL_VERSION"
+fetch "$OSSL_SRC" https://github.com/openssl/openssl.git "openssl-$OPENSSL_VERSION"
 if [[ ! -f "$PREFIX/lib/libssl.a" ]]; then
-  (cd "$WORK/openssl" &&
+  (cd "$OSSL_SRC" &&
     ./Configure "$OPENSSL_TARGET" no-shared no-tests no-docs no-apps no-module \
       --prefix="$PREFIX" --libdir=lib --openssldir=/etc/ssl &&
     make -j"$JOBS" build_libs &&
@@ -54,10 +57,10 @@ if [[ ! -f "$PREFIX/lib/libssl.a" ]]; then
 fi
 
 echo "== FreeRDP $FREERDP_VERSION"
-fetch FreeRDP https://github.com/FreeRDP/FreeRDP.git "$FREERDP_VERSION"
+fetch "$RDP_SRC" https://github.com/FreeRDP/FreeRDP.git "$FREERDP_VERSION"
 # Only what a headless client needs. Channels are built into the library; no X11, Wayland, SDL, audio
 # back ends on Linux, printers (CUPS), smart cards (PC/SC), Kerberos, FFmpeg or Azure AD sign-in yet.
-cmake -S "$WORK/FreeRDP" -B "$WORK/freerdp-build" -G Ninja \
+cmake -S "$RDP_SRC" -B "$WORK/freerdp-build-$FREERDP_VERSION" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_PREFIX_PATH="$PREFIX" \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
   -DOPENSSL_ROOT_DIR="$PREFIX" -DOPENSSL_USE_STATIC_LIBS=ON \
@@ -73,22 +76,22 @@ cmake -S "$WORK/FreeRDP" -B "$WORK/freerdp-build" -G Ninja \
   -DWITH_TIMEZONE_ICU=OFF -DCHANNEL_URBDRC=OFF \
   -DWITH_INTERNAL_RC4=ON -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_MD5=ON \
   "${CMAKE_EXTRA[@]}"
-cmake --build "$WORK/freerdp-build" -j "$JOBS"
-cmake --install "$WORK/freerdp-build"
+cmake --build "$WORK/freerdp-build-$FREERDP_VERSION" -j "$JOBS"
+cmake --install "$WORK/freerdp-build-$FREERDP_VERSION"
 
 echo "== mannyconnect-rdp"
-cmake -S "$ROOT/mannyconnect-rdp" -B "$WORK/helper-build" -G Ninja \
+cmake -S "$ROOT/mannyconnect-rdp" -B "$WORK/helper-build-$FREERDP_VERSION" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PREFIX" -DOPENSSL_ROOT_DIR="$PREFIX" -DOPENSSL_USE_STATIC_LIBS=ON \
   "${CMAKE_EXTRA[@]}"
-cmake --build "$WORK/helper-build"
+cmake --build "$WORK/helper-build-$FREERDP_VERSION"
 
-cp "$WORK/helper-build/mannyconnect-rdp" "$OUT/mannyconnect-rdp"
+cp "$WORK/helper-build-$FREERDP_VERSION/mannyconnect-rdp" "$OUT/mannyconnect-rdp"
 if [[ "$RID" == osx-* ]]; then strip -x "$OUT/mannyconnect-rdp"; else strip "$OUT/mannyconnect-rdp"; fi
 chmod 755 "$OUT/mannyconnect-rdp"
 
 cp "$ROOT/mannyconnect-rdp/LICENSE" "$OUT/licenses/mannyconnect-rdp-LICENSE.txt"
-cp "$WORK/FreeRDP/LICENSE" "$OUT/licenses/FreeRDP-LICENSE.txt"
-cp "$WORK/openssl/LICENSE.txt" "$OUT/licenses/OpenSSL-LICENSE.txt"
+cp "$RDP_SRC/LICENSE" "$OUT/licenses/FreeRDP-LICENSE.txt"
+cp "$OSSL_SRC/LICENSE.txt" "$OUT/licenses/OpenSSL-LICENSE.txt"
 cat > "$OUT/licenses/README.txt" <<EOF
 mannyconnect-rdp, MannyConnect's built-in RDP client for macOS and Linux, is a separate program from MannyConnect.
 It is MIT licensed and contains FreeRDP $FREERDP_VERSION (Apache License 2.0, https://www.freerdp.com) and

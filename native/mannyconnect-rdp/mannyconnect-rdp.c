@@ -46,6 +46,7 @@
 #include <winpr/synch.h>
 #include <winpr/thread.h>
 #include <winpr/user.h>
+#include <winpr/wlog.h>
 
 #include <freerdp/freerdp.h>
 #include <freerdp/client.h>
@@ -756,6 +757,16 @@ int main(int argc, char* argv[])
 
 	signal(SIGPIPE, SIG_IGN);
 	InitializeCriticalSection(&g_outLock);
+
+	/* Standard output carries the protocol only: FreeRDP's console log would otherwise print its
+	 * info and warning lines there. Send all of it to standard error, which MannyConnect reads as diagnostics. */
+	wLog* root = WLog_GetRoot();
+	if (root && WLog_SetLogAppenderType(root, WLOG_APPENDER_CONSOLE))
+	{
+		wLogAppender* appender = WLog_GetLogAppender(root);
+		if (appender)
+			WLog_ConfigureAppender(appender, "outputstream", (void*)"stderr");
+	}
 
 	const char* surfaceDir = getenv("MANNYCONNECT_RDP_SHM_DIR");
 	if (!surfaceDir || !*surfaceDir)
