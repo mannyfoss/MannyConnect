@@ -35,6 +35,10 @@ bash native/build.sh linux-x64      # or linux-arm64, osx-arm64, osx-x64
 ./build.sh                          # the app build copies native/out/<rid>/mannyconnect-rdp next to MannyConnect
 ```
 
+On a Mac, `installer/build-macos-app.sh osx-arm64` (or `osx-x64`) runs `native/build.sh` itself, so one command
+builds the helper and the app. It needs Xcode's command-line tools and `brew install cmake ninja pkg-config`.
+On Linux it stops if the macOS helper is missing rather than building an app without it.
+
 Or run the **Built-in RDP helper** workflow on GitHub and unzip each artefact into `native/out/<rid>/`
 (then `chmod +x native/out/*/mannyconnect-rdp`, because zip files lose the executable bit).
 
