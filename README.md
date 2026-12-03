@@ -15,7 +15,7 @@ mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sess
 **Windows, no install:** run `MannyConnect.exe` (self-contained, no .NET install needed).
 
 **Windows, managed deployment:** `MannyConnect-<version>-x64.msi` installs per-machine to Program Files.
-Install silently with `msiexec /i MannyConnect-0.5.1-x64.msi /qn`. Build it with `installer/build-msi.sh`
+Install silently with `msiexec /i MannyConnect-0.6.0-x64.msi /qn`. Build it with `installer/build-msi.sh`
 (wixl/msitools) or with WiX 3 from `installer/MannyConnect.wxs`.
 
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the

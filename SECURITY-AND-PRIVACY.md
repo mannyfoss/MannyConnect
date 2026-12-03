@@ -1,6 +1,6 @@
 # MannyConnect: security and privacy statement
 
-*Version 0.5.1, November 2026. Prepared to support a software risk assessment, for example a request to the
+*Version 0.6.0, December 2026. Prepared to support a software risk assessment, for example a request to the
 Department of Education Victoria's IT Security Team under the "ICT Software in Schools – Risk Assessment"
 policy, which uses Safer Technologies 4 Schools (ST4S) reports.*
 
