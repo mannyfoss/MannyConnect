@@ -251,8 +251,11 @@ public static class Dialogs
         return result;
     }
 
+    /// <summary>The shortest file password accepted for new passwords.</summary>
+    public const int MinimumFilePasswordLength = 8;
+
     /// <summary>Returns the new password, "" to remove protection, or null if cancelled.</summary>
-    public static async Task<string?> SetFilePassword(Window owner, bool currentlyProtected)
+    public static async Task<string?> SetFilePassword(Window owner, bool currentlyProtected, bool allowRemove = true)
     {
         var w = CreateWindow("Password protection");
         var p1 = new TextBox { PasswordChar = '•', PlaceholderText = "New password" };
@@ -270,13 +273,19 @@ public static class Dialogs
         UpdateStrength();
         var ok = MakeButton("Set password", primary: true, isDefault: true);
         var remove = MakeButton("Remove protection");
-        remove.IsVisible = currentlyProtected;
+        remove.IsVisible = currentlyProtected && allowRemove;
         var cancel = MakeButton("Cancel", isCancel: true);
         string? result = null;
 
         ok.Click += (_, _) =>
         {
-            if (string.IsNullOrEmpty(p1.Text)) { error.Text = "Enter a password."; error.IsVisible = true; return; }
+            if (string.IsNullOrWhiteSpace(p1.Text)) { error.Text = "Enter a password."; error.IsVisible = true; return; }
+            if (p1.Text.Length < MinimumFilePasswordLength)
+            {
+                error.Text = $"Use at least {MinimumFilePasswordLength} characters.";
+                error.IsVisible = true;
+                return;
+            }
             if (p1.Text != p2.Text) { error.Text = "The passwords don't match."; error.IsVisible = true; return; }
             result = p1.Text;
             w.Close();

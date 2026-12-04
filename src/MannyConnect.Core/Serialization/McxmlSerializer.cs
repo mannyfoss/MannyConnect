@@ -11,9 +11,9 @@ namespace MannyConnect.Core.Serialization;
 /// <summary>The key for an .mcxml file, derived once from the file password.</summary>
 internal sealed record McxmlKey(byte[] Key, byte[] Salt, int MemoryKiB, int Iterations, int Parallelism, string Password);
 
-/// <summary>Thrown when an .mcxml file would store passwords but has no file password to protect them.</summary>
+/// <summary>Thrown when an .mcxml file is saved without a file password (every .mcxml file is encrypted with one).</summary>
 public sealed class FilePasswordRequiredException() :
-    Exception("MannyConnect files (.mcxml) only store saved passwords when the file has a password. Set a file password, or remove the saved passwords.");
+    Exception("MannyConnect files (.mcxml) are always encrypted with a file password. Set a file password to save.");
 
 /// <summary>
 /// MannyConnect's own connection file format (.mcxml).
@@ -27,9 +27,9 @@ public sealed class FilePasswordRequiredException() :
 /// <item>Each secret is encrypted with AES-256-GCM under that key, with a random 96-bit nonce. The connection's Id
 ///       and the property name are authenticated as associated data, so a value can't be moved to another
 ///       connection or field without detection.</item>
-/// <item>There is no default key: a file that stores passwords must have a file password.</item>
+/// <item>There is no default key and no unencrypted mode: every .mcxml file has a file password.</item>
 /// <item>A known value encrypted under the key ("Check") tells a wrong password apart from a damaged file.</item>
-/// <item>Optional full-file encryption hides host names and everything else as well.</item>
+/// <item>The whole connection tree (host names, user names, everything) is encrypted, not just the passwords.</item>
 /// </list>
 /// AES-256 and Argon2id are symmetric/hash-based, so they are considered resistant to quantum computers
 /// (Grover's algorithm at most halves AES-256's strength, to about 128 bits).
@@ -68,16 +68,17 @@ public static class McxmlSerializer
 
     public static string Serialize(ConnectionFile file)
     {
-        var key = KeyFor(file);
-        if (key is null && HasSecrets(file.Root)) throw new FilePasswordRequiredException();
+        // Every .mcxml file is encrypted with a real password, whether or not it stores any saved passwords.
+        var key = KeyFor(file) ?? throw new FilePasswordRequiredException();
+        file.FullFileEncryption = true;
 
+        // The file's name is shown before it is unlocked, so it isn't secret; keep it generic.
         var root = new XElement(RootName,
             new XAttribute("FormatVersion", FormatVersion),
-            new XAttribute("Name", file.Name),
-            new XAttribute("FullFileEncryption", file.FullFileEncryption && key is not null ? "true" : "false"));
+            new XAttribute("Name", "Connections"),
+            new XAttribute("FullFileEncryption", "true"));
 
-        if (key is not null)
-            root.Add(new XElement("Encryption",
+        root.Add(new XElement("Encryption",
                 new XAttribute("Cipher", "AES-256-GCM"),
                 new XAttribute("Kdf", "Argon2id"),
                 new XAttribute("Memory", key.MemoryKiB),
@@ -87,40 +88,29 @@ public static class McxmlSerializer
                 new XAttribute("Check", Seal(key.Key, CheckPlaintext, "check"))));
 
         var nodes = file.Root.Children.Select(child => ConfConsSerializer.WriteNodeRecursive(child, (node, prop, plain) =>
-            string.IsNullOrEmpty(plain) ? "" : Seal(key!.Key, Encoding.UTF8.GetBytes(plain), Aad(node.Id, prop)))).ToList();
+            string.IsNullOrEmpty(plain) ? "" : Seal(key.Key, Encoding.UTF8.GetBytes(plain), Aad(node.Id, prop)))).ToList();
 
-        if (file.FullFileEncryption && key is not null)
-        {
-            var content = new XElement("Content", nodes);
-            root.Add(new XElement("EncryptedContent", Seal(key.Key, Encoding.UTF8.GetBytes(content.ToString(SaveOptions.DisableFormatting)), "content")));
-        }
-        else
-        {
-            root.Add(nodes);
-        }
+        var content = new XElement("Content", new XAttribute("Name", file.Name), nodes);
+        root.Add(new XElement("EncryptedContent", Seal(key.Key, Encoding.UTF8.GetBytes(content.ToString(SaveOptions.DisableFormatting)), "content")));
 
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + Environment.NewLine + root.ToString(SaveOptions.None) + Environment.NewLine;
     }
 
-    /// <summary>The key for the file's current password, deriving a new one (with a fresh salt) only when needed.</summary>
+    /// <summary>
+    /// The key for the file's current password, deriving a new one (with a fresh salt) only when needed: the password
+    /// changed, or the file was made with weaker key settings than today's defaults.
+    /// </summary>
     private static McxmlKey? KeyFor(ConnectionFile file)
     {
-        if (!file.IsPasswordProtected) return null;
-        if (file.McxmlKey is { } k && k.Password == file.CustomPassword) return k;
+        if (string.IsNullOrWhiteSpace(file.CustomPassword)) return null;
+        if (file.McxmlKey is { } k && k.Password == file.CustomPassword && k.MemoryKiB >= DefaultMemoryKiB &&
+            k.Iterations >= DefaultIterations && k.Parallelism >= DefaultParallelism)
+            return k;
         var salt = RandomNumberGenerator.GetBytes(SaltBytes);
         var key = new McxmlKey(Derive(file.CustomPassword!, salt, DefaultMemoryKiB, DefaultIterations, DefaultParallelism),
             salt, DefaultMemoryKiB, DefaultIterations, DefaultParallelism, file.CustomPassword!);
         file.McxmlKey = key;
         return key;
-    }
-
-    private static bool HasSecrets(ConnectionNode node)
-    {
-        if (Settings.Policy.Current.DisableSavingPasswords) return false;
-        foreach (var def in Props.All.Where(p => p.Encrypted))
-            if (!string.IsNullOrEmpty(node.GetOwn(def.Key)) && !(def.Key == "Password" && node.IsInherited("Password")))
-                return true;
-        return node.Children.Any(HasSecrets);
     }
 
     // ---------------------------------------------------------------------------------------------- loading
@@ -155,9 +145,17 @@ public static class McxmlSerializer
             if (key is null) throw new ConnectionFileException("The file's contents are encrypted but it has no key settings.");
             byte[] plain;
             try { plain = Open(key.Key, encrypted.Value, "content"); }
-            catch (CryptographicException ex) { throw new ConnectionFileException("The file's contents are damaged or have been changed.", ex); }
-            nodes = SafeXml.Parse(Encoding.UTF8.GetString(plain)).Root!.Elements("Node");
+            catch (Exception ex) when (ex is CryptographicException or FormatException)
+            {
+                throw new ConnectionFileException("The file's contents are damaged or have been changed.", ex);
+            }
+            var content = SafeXml.Parse(Encoding.UTF8.GetString(plain)).Root!;
+            if (content.Attribute("Name")?.Value is { Length: > 0 } name) file.Name = name;
+            nodes = content.Elements("Node");
         }
+        // Older versions could save the tree unencrypted (passwords only, or no password at all). Such files still
+        // open; the next save encrypts everything.
+        file.WasUnencrypted = key is null || root.Element("EncryptedContent") is null;
 
         var pending = new List<ConfConsSerializer.PendingSecret>();
         foreach (var element in nodes)

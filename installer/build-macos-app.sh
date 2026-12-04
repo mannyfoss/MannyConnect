@@ -36,8 +36,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-# On a Mac, re-sign the whole bundle ad hoc so macOS sees one consistent signature.
-if command -v codesign >/dev/null; then codesign --force --deep -s - "$APP"; fi
+[[ -f "$APP/Contents/MacOS/mannyconnect-rdp" ]] || echo "Note: no built-in RDP client (run native/build.sh $RID first); RDP will use Windows App." >&2
+# On a Mac, re-sign the whole bundle ad hoc so macOS sees one consistent signature. Extended attributes (quarantine,
+# Finder info) must go first: codesign refuses them, and a bundle whose files don't match its seal is "damaged".
+if command -v codesign >/dev/null; then
+  xattr -cr "$APP" 2>/dev/null || true
+  codesign --force --deep -s - "$APP"
+  codesign --verify --deep --strict "$APP" || { echo "The app's signature is invalid; not packaging it." >&2; exit 1; }
+fi
 mkdir -p installer/out
 tar -C "$OUT" -czf "installer/out/MannyConnect-$VERSION-macos-$ARCH.tar.gz" MannyConnect.app
 rm -rf "$OUT"

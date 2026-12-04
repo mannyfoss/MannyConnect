@@ -38,14 +38,14 @@
                 <TextBlock Classes="muted" FontSize="11" Text="{Binding SelectedNode.Path}" Opacity="0.8" />
               </StackPanel>
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Classes="accent" Command="{Binding ConnectCommand}" Padding="16,8">
+                <Button Classes="accent" Command="{Binding ConnectCommand}" Padding="14,6">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" />
                     <TextBlock Text="Connect" IsVisible="{Binding IsConnectionSelected}" />
                     <TextBlock Text="Connect all" IsVisible="{Binding SelectedNode.IsFolder}" />
                   </StackPanel>
                 </Button>
-                <Button CornerRadius="6" Padding="10,8" ToolTip.Tip="More actions" AutomationProperties.Name="More actions">
+                <Button CornerRadius="6" Padding="8,6" ToolTip.Tip="More actions" AutomationProperties.Name="More actions">
                   <TextBlock Text="•••" FontWeight="Bold" />
                   <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -63,7 +63,7 @@
             </Grid>
           </Border>
 
-          <TabControl Classes="panel" SelectedIndex="{Binding SelectedTabIndex}" Margin="0,8,0,0" Padding="0,8,0,0">
+          <TabControl Classes="panel" SelectedIndex="{Binding SelectedTabIndex}" Margin="0,4,0,0" Padding="0,4,0,0">
 
             <!-- Properties -->
             <TabItem>
@@ -131,7 +131,7 @@
                 </ScrollViewer>
 
               <DockPanel IsVisible="{Binding HasSelection}">
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="2,0,2,10">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="2,0,2,6">
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <PathIcon Data="{StaticResource IconLink}" Width="12" Height="12" Opacity="0.6" />
                     <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
@@ -146,7 +146,7 @@
                       <DataTemplate>
                         <Border Classes="card group">
                           <StackPanel>
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                             <ItemsControl ItemsSource="{Binding Rows}">
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -187,7 +187,7 @@
                 </StackPanel>
               </TabItem.Header>
               <DockPanel>
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="2,0,2,10">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="2,0,2,6">
                   <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
                              Text="Sessions open in each protocol's own client window (mstsc, FreeRDP, PuTTY, ssh, VNC viewer…)." />
                   <Button Grid.Column="1" Content="Clear ended" Command="{Binding ClearEndedSessionsCommand}" CornerRadius="6" />
@@ -199,7 +199,7 @@
                   <ListBox ItemsSource="{Binding Sessions}" Background="Transparent">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
-                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,4">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,2">
                           <Ellipse Width="9" Height="9" VerticalAlignment="Center" Margin="2,0,10,0"
                                    Fill="{Binding IsRunning, Converter={x:Static app:StatusBrushConverter.Instance}}" />
                           <Border Grid.Column="1" Classes="badge"

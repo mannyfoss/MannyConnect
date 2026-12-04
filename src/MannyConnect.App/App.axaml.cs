@@ -43,6 +43,13 @@ public partial class App : Application
         window.Classes.Set("compact", compact);
     }
 
+    /// <summary>Sets how much the connection tree shows per entry (window classes "tree-compact" / "tree-names").</summary>
+    public static void ApplyTreeStyle(Window window, TreeStyle style)
+    {
+        window.Classes.Set("tree-compact", style == TreeStyle.Compact);
+        window.Classes.Set("tree-names", style == TreeStyle.NamesOnly);
+    }
+
     /// <summary>True when the screen offers less than ~900 × 1400 logical pixels (e.g. 1920×1200 at 150%).</summary>
     public static bool IsSmallScreen(Window window)
     {

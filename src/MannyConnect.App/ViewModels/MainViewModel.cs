@@ -141,11 +141,21 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         !string.IsNullOrEmpty(n.GetOwn("Password")) || !string.IsNullOrEmpty(n.GetOwn("RDGatewayPassword")) ||
         !string.IsNullOrEmpty(n.GetOwn("VNCProxyPassword")));
 
+    /// <summary>True for MannyConnect (.mcxml) files, which always need a password and are always fully encrypted.</summary>
+    private bool IsMcxmlFile => File.Format == FileFormat.MannyConnect ||
+                                (File.FilePath is { } p && McxmlSerializer.IsMcxmlPath(p));
+
     public bool FullFileEncryption
     {
-        get => File.FullFileEncryption;
+        get => File.FullFileEncryption || IsMcxmlFile;
         set
         {
+            if (IsMcxmlFile)
+            {
+                if (!value) AddLog("Info", "MannyConnect (.mcxml) files are always fully encrypted.");
+                OnPropertyChanged();
+                return;
+            }
             if (File.FullFileEncryption == value) return;
             File.FullFileEncryption = value;
             OnPropertyChanged();
@@ -229,7 +239,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     private async Task NewFile()
     {
         if (!await ConfirmDiscardAsync()) return;
-        var path = await PickSaveFileAsync("Create connections file", "confCons.xml");
+        var path = await PickSaveFileAsync("Create connections file", "connections.mcxml");
         if (path is null) return;
         SetFile(new ConnectionFile { FilePath = path });
         SaveInternal(path, quiet: false);
@@ -333,7 +343,8 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     private async Task SetFilePassword()
     {
         if (_window is null) return;
-        var result = await Dialogs.SetFilePassword(_window, File.IsPasswordProtected);
+        var result = await Dialogs.SetFilePassword(_window, File.IsPasswordProtected, allowRemove: !IsMcxmlFile);
+        if (result is { Length: 0 } && IsMcxmlFile) return; // .mcxml files can't be unprotected
         if (result is null) return;
         File.CustomPassword = result.Length == 0 ? null : result;
         // Everything is re-encrypted with the new key anyway, so bring older files up to the current strength.
@@ -369,6 +380,15 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
             AddLog("Info", $"Opened {path} ({file.Root.CountConnections()} connections, format {file.LoadedVersion:0.0}).");
             if (file.UnreadableSecrets > 0)
                 AddLog("Warning", $"{file.UnreadableSecrets} saved password(s) in this file couldn't be decrypted (damaged or changed outside MannyConnect) and were left empty.");
+            if (file.Format == FileFormat.MannyConnect && file.WasUnencrypted)
+            {
+                AddLog("Warning", "This MannyConnect file was saved by an older version without full encryption" +
+                                  (file.IsPasswordProtected ? "" : " or a file password") +
+                                  ". It will be fully encrypted the next time it's saved" +
+                                  (file.IsPasswordProtected ? "." : "; set a file password to save it."));
+                if (file.IsPasswordProtected) MarkDirty();
+                else Dispatcher.UIThread.Post(() => SetFilePasswordCommand.Execute(null));
+            }
             if (ShowUnprotectedWarning)
                 AddLog("Warning", "This file contains saved passwords but has no file password. Without one, the passwords are " +
                                   "encrypted with mRemoteNG's publicly known default key. Convert the file to MannyConnect format (File → Convert…) or set a file password.");
@@ -448,7 +468,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         }
         catch (FilePasswordRequiredException ex)
         {
-            StatusText = "Not saved: set a file password to keep saved passwords";
+            StatusText = "Not saved: MannyConnect files need a file password";
             if (_pendingPasswordSavePath != path)
             {
                 _pendingPasswordSavePath = path;
@@ -1259,6 +1279,14 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     }
 
     [RelayCommand]
+    private void SetTreeStyle(string style)
+    {
+        Settings.TreeStyle = Enum.TryParse<TreeStyle>(style, out var t) ? t : TreeStyle.Compact;
+        if (_window is not null) App.ApplyTreeStyle(_window, Settings.TreeStyle);
+        Settings.Save();
+    }
+
+    [RelayCommand]
     private async Task OpenSettings()
     {
         if (_window is null) return;
@@ -1266,6 +1294,7 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         await window.ShowDialog(_window);
         App.ApplyTheme(Settings.Theme);
         App.ApplyDensity(_window, Settings.InterfaceSize);
+        App.ApplyTreeStyle(_window, Settings.TreeStyle);
         Settings.Save();
         OnPropertyChanged(nameof(ExternalTools));
         OnPropertyChanged(nameof(AutoSave));

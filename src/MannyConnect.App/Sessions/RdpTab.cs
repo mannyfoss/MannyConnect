@@ -105,7 +105,8 @@ public sealed class RdpTab : SessionTab
         var xid = await host.WhenCreated(ct);
         var (w, h) = host.PixelSize();
 
-        var args = Launcher.BuildFreeRdpArgs(Node, Launcher.IsFreeRdp3(exe), (w, h));
+        var args = Launcher.BuildFreeRdpArgs(Node, Launcher.IsFreeRdp3(exe), (w, h),
+            displayScale: TopLevel.GetTopLevel(host)?.RenderScaling ?? 1);
         args.Add($"/parent-window:{xid}");
         _errors.Clear();
         var process = Launcher.StartFreeRdp(exe, args, password);

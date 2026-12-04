@@ -127,6 +127,37 @@ public sealed class Launcher
 
     private static bool B(ConnectionNode n, string key) => n.Get(key) == "true";
 
+    /// <summary>
+    /// True when the remote desktop should follow the size of its tab or window (dynamic resolution): "Fit to window"
+    /// or full screen with "Automatic resize" on. A fixed resolution or "Smart size" keeps its size and is scaled.
+    /// </summary>
+    public static bool FollowsWindowSize(ConnectionNode node)
+    {
+        var resolution = node.Get("Resolution");
+        return resolution != "SmartSize" && ParseResolution(resolution) is null && B(node, "AutomaticResize");
+    }
+
+    /// <summary>
+    /// The remote desktop's scale factor in percent (100–500). "Auto" uses <paramref name="displayScale"/> (this
+    /// screen's scaling, e.g. 2 on a Retina display) when the desktop follows the window size, and 100 for a fixed
+    /// resolution, which is scaled to fit instead.
+    /// </summary>
+    public static int DesktopScalePercent(ConnectionNode node, double displayScale = 1)
+    {
+        var value = node.Get("DesktopScale");
+        if (int.TryParse(value, out var pct)) return Math.Clamp(pct, 100, 500);
+        if (ParseResolution(node.Get("Resolution")) is not null || double.IsNaN(displayScale)) return 100;
+        return Math.Clamp((int)Math.Round(displayScale * 100 / 25) * 25, 100, 500);
+    }
+
+    /// <summary>RDP's device scale factor only allows 100, 140 or 180.</summary>
+    public static int DeviceScalePercent(int desktopScale) => desktopScale switch
+    {
+        < 130 => 100,
+        < 170 => 140,
+        _ => 180,
+    };
+
     public static string BuildRdpFile(ConnectionNode node)
     {
         var sb = new StringBuilder();
@@ -146,8 +177,14 @@ public sealed class Launcher
             L($"desktopheight:i:{s.H}");
         }
         L($"smart sizing:i:{(resolution == "SmartSize" ? 1 : 0)}");
-        L($"dynamic resolution:i:{(B(node, "AutomaticResize") && size is null ? 1 : 0)}");
+        L($"dynamic resolution:i:{(FollowsWindowSize(node) ? 1 : 0)}");
         L($"session bpp:i:{ColorDepth(node.Get("Colors"))}");
+        if (int.TryParse(node.Get("DesktopScale"), out _))
+        {
+            var pct = DesktopScalePercent(node);
+            L($"desktopscalefactor:i:{pct}");
+            L($"devicescalefactor:i:{DeviceScalePercent(pct)}");
+        }
         L($"administrative session:i:{(B(node, "UseConsoleSession") ? 1 : 0)}");
         L($"enablecredsspsupport:i:{(B(node, "UseCredSsp") ? 1 : 0)}");
         L($"authentication level:i:{node.Get("RDPAuthenticationLevel") switch { "AuthRequired" => 1, "WarnOnFailedAuth" => 2, _ => 0 }}");
@@ -204,7 +241,8 @@ public sealed class Launcher
     /// MannyConnect about unknown certificates instead of trusting them on first use, and has no printer or
     /// smart card support.
     /// </summary>
-    public static List<string> BuildFreeRdpArgs(ConnectionNode node, bool v3, (int W, int H)? embedSize = null, bool builtin = false)
+    public static List<string> BuildFreeRdpArgs(ConnectionNode node, bool v3, (int W, int H)? embedSize = null, bool builtin = false,
+        double displayScale = 1)
     {
         var args = new List<string> { $"/v:{node.Hostname.Trim()}:{node.Port}" };
         if (!builtin) args.Add($"/t:{node.Name}");
@@ -212,18 +250,28 @@ public sealed class Launcher
         if (!string.IsNullOrEmpty(node.Domain)) args.Add($"/d:{node.Domain}");
 
         var resolution = node.Get("Resolution");
+        var fixedSize = ParseResolution(resolution);
+        var dynamic = FollowsWindowSize(node);
         if (embedSize is { } e)
         {
-            args.Add($"/size:{Math.Max(e.W, 320)}x{Math.Max(e.H, 240)}");
-            if (resolution == "SmartSize" || ParseResolution(resolution) is not null) args.Add("/smart-sizing");
-            else args.Add(v3 ? "+dynamic-resolution" : "/dynamic-resolution");
+            // In a tab: a chosen resolution is used as is and scaled to fit the tab; otherwise the session starts
+            // at the tab's size and (with "Automatic resize") follows it.
+            if (fixedSize is { } f) args.Add($"/size:{f.W}x{f.H}");
+            else args.Add($"/size:{Math.Max(e.W, 320)}x{Math.Max(e.H, 240)}");
+            if (dynamic) args.Add(v3 ? "+dynamic-resolution" : "/dynamic-resolution");
+            else args.Add("/smart-sizing");
         }
         else
         {
             if (resolution == "Fullscreen") args.Add("/f");
-            else if (ParseResolution(resolution) is { } s) args.Add($"/size:{s.W}x{s.H}");
-            else args.Add(v3 ? "+dynamic-resolution" : "/dynamic-resolution");
+            else if (fixedSize is { } s) args.Add($"/size:{s.W}x{s.H}");
+            if (dynamic) args.Add(v3 ? "+dynamic-resolution" : "/dynamic-resolution");
             if (resolution == "SmartSize") args.Add("/smart-sizing");
+        }
+        if (DesktopScalePercent(node, embedSize is not null ? displayScale : 1) is var pct && pct != 100)
+        {
+            args.Add($"/scale-desktop:{pct}");
+            args.Add($"/scale:{DeviceScalePercent(pct)}");
         }
 
         args.Add($"/bpp:{ColorDepth(node.Get("Colors"))}");

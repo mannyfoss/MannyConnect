@@ -14,6 +14,11 @@ public sealed class SettingsWindow : Window
     private readonly List<ExternalTool> _tools;
 
     private readonly ComboBox _theme = new() { ItemsSource = new[] { "Follow system", "Light", "Dark" }, Width = 200 };
+    private readonly ComboBox _treeStyle = new()
+    {
+        ItemsSource = new[] { "Detailed (name and host on two lines)", "Compact (one line with protocol badge)", "Names only (smallest)" },
+        Width = 360,
+    };
     private readonly ComboBox _size = new() { ItemsSource = new[] { "Automatic (compact on small or high-DPI screens)", "Compact", "Standard" }, Width = 360 };
     private readonly CheckBox _autoSave = new() { Content = "Save changes automatically" };
     private readonly CheckBox _openLast = new() { Content = "Open the last connections file on startup" };
@@ -71,6 +76,7 @@ public sealed class SettingsWindow : Window
 
         _theme.SelectedIndex = (int)settings.Theme;
         _size.SelectedIndex = (int)settings.InterfaceSize;
+        _treeStyle.SelectedIndex = (int)settings.TreeStyle;
         _autoSave.IsChecked = settings.AutoSave;
         _openLast.IsChecked = settings.OpenLastFileOnStartup;
         _embed.IsChecked = settings.EmbedSessions;
@@ -145,6 +151,9 @@ public sealed class SettingsWindow : Window
         p.Children.Add(_theme);
         p.Children.Add(Label("Interface size"));
         p.Children.Add(_size);
+        p.Children.Add(Label("Connection tree"));
+        p.Children.Add(_treeStyle);
+        p.Children.Add(Note("Compact and names-only fit far more connections on screen; the host is shown when you hover over an entry. Also in View → Connection tree."));
         p.Children.Add(Label("Files"));
         p.Children.Add(_autoSave);
         p.Children.Add(_openLast);
@@ -328,6 +337,7 @@ public sealed class SettingsWindow : Window
         CommitTool();
         _settings.Theme = (ThemeChoice)Math.Max(0, _theme.SelectedIndex);
         _settings.InterfaceSize = (InterfaceSize)Math.Max(0, _size.SelectedIndex);
+        _settings.TreeStyle = (TreeStyle)Math.Max(0, _treeStyle.SelectedIndex);
         _settings.AutoSave = _autoSave.IsChecked == true;
         _settings.OpenLastFileOnStartup = _openLast.IsChecked == true;
         _settings.EmbedSessions = _embed.IsChecked == true;

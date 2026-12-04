@@ -56,6 +56,56 @@ public class RdpHelperTests
         Assert.Contains("/cert:tofu", external);
     }
 
+    private static ConnectionNode RdpNode(string resolution = "FitToWindow", string scale = "Auto", string autoResize = "true")
+    {
+        var node = new ConnectionNode("Lab");
+        node.Set("Hostname", "server01.example.com");
+        node.Set("Protocol", "RDP");
+        node.Set("Resolution", resolution);
+        node.Set("DesktopScale", scale);
+        node.Set("AutomaticResize", autoResize);
+        node.Set("Colors", "Colors32Bit");
+        return node;
+    }
+
+    [Fact]
+    public void TabUsesTheChosenResolutionScaledToFit()
+    {
+        var args = Launcher.BuildFreeRdpArgs(RdpNode("Res1920x1080"), v3: true, (1280, 800), builtin: true, displayScale: 2);
+        Assert.Contains("/size:1920x1080", args);
+        Assert.Contains("/smart-sizing", args);
+        Assert.DoesNotContain("+dynamic-resolution", args);
+        Assert.Contains("/bpp:32", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("/scale"));
+    }
+
+    [Fact]
+    public void FitToWindowFollowsTheTabAndMatchesScreenScaling()
+    {
+        var args = Launcher.BuildFreeRdpArgs(RdpNode(), v3: true, (2560, 1600), builtin: true, displayScale: 2);
+        Assert.Contains("/size:2560x1600", args);
+        Assert.Contains("+dynamic-resolution", args);
+        Assert.Contains("/scale-desktop:200", args);
+        Assert.Contains("/scale:180", args);
+
+        var standard = Launcher.BuildFreeRdpArgs(RdpNode(), v3: true, (1280, 800), builtin: true, displayScale: 1);
+        Assert.DoesNotContain(standard, a => a.StartsWith("/scale"));
+    }
+
+    [Fact]
+    public void ExplicitScalingAndAutomaticResizeOffAreHonoured()
+    {
+        var args = Launcher.BuildFreeRdpArgs(RdpNode(scale: "150", autoResize: "false"), v3: true, (1280, 800), builtin: true, displayScale: 2);
+        Assert.Contains("/scale-desktop:150", args);
+        Assert.Contains("/scale:140", args);
+        Assert.DoesNotContain("+dynamic-resolution", args);
+        Assert.Contains("/smart-sizing", args);
+
+        var rdp = Launcher.BuildRdpFile(RdpNode(scale: "150"));
+        Assert.Contains("desktopscalefactor:i:150", rdp);
+        Assert.Contains("devicescalefactor:i:140", rdp);
+    }
+
     [Fact]
     public void ParsesHelperMessages()
     {
