@@ -19,6 +19,17 @@ public enum ThemeChoice { System, Light, Dark }
 /// <summary>Interface density. Automatic picks Compact on small or highly scaled screens.</summary>
 public enum InterfaceSize { Automatic, Compact, Standard }
 
+/// <summary>How much the connection tree shows for each entry.</summary>
+public enum TreeStyle
+{
+    /// <summary>Two lines: name, then host / user, with the protocol badge.</summary>
+    Detailed,
+    /// <summary>One line: protocol badge and name (host shown as a tooltip).</summary>
+    Compact,
+    /// <summary>Names only, as tight as possible – best for very large connection files.</summary>
+    NamesOnly,
+}
+
 /// <summary>When to ask before pasting several lines into a terminal tab.</summary>
 public enum PasteWarning
 {
@@ -43,6 +54,7 @@ public sealed class AppSettings
 {
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
     public InterfaceSize InterfaceSize { get; set; } = InterfaceSize.Automatic;
+    public TreeStyle TreeStyle { get; set; } = TreeStyle.Compact;
     public string? LastFile { get; set; }
     public List<string> RecentFiles { get; set; } = new();
     public bool OpenLastFileOnStartup { get; set; } = true;

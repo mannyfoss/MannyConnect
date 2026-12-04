@@ -70,6 +70,7 @@ public partial class MainWindow : Window
             Opened += (_, _) =>
             {
                 App.ApplyDensity(this, vm.Settings.InterfaceSize);
+                App.ApplyTreeStyle(this, vm.Settings.TreeStyle);
                 if (Classes.Contains("compact") && Math.Abs(vm.Settings.TreeWidth - 320) < 1)
                     MainGrid.ColumnDefinitions[0].Width = new GridLength(270);
                 // Never open bigger than the screen.

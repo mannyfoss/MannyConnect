@@ -24,8 +24,8 @@ students.
 
 | Data | Where it's stored | Protection |
 |---|---|---|
-| Connection list: names, host names, ports, user names, domains, descriptions | The connection file chosen by the user (default `%APPDATA%\MannyConnect\confCons.xml`, or `~/.config/MannyConnect/` on Linux) | Plain XML, unless *full-file encryption* is turned on |
-| Saved passwords in MannyConnect-format files (`.mcxml`) | Same file, per field | AES-256-GCM under a key derived once per file with Argon2id (64 MiB, 3 passes, 4 lanes); each value bound to its connection and field; a file password is **required** (no default key). See §4 |
+| Connection list: names, host names, ports, user names, domains, descriptions | The connection file chosen by the user (default `%APPDATA%\MannyConnect\confCons.xml`, or `~/.config/MannyConnect/` on Linux) | `.mcxml`: always encrypted (AES-256-GCM, see below). mRemoteNG format: plain XML, unless *full-file encryption* is turned on |
+| Saved passwords in MannyConnect-format files (`.mcxml`) | Same file, per field | AES-256-GCM under a key derived once per file with Argon2id (64 MiB, 3 passes, 4 lanes); each value bound to its connection and field; a file password of at least 8 characters is **required** for every `.mcxml` file (no default key, no unencrypted mode). See §4 |
 | Saved passwords in mRemoteNG-format files (confCons.xml) | Same file, per field | AES-256-GCM, key from PBKDF2-HMAC-SHA1 (50,000 rounds for new files, at least 10,000 for existing ones; random salt per value). See §4 |
 | App settings: theme, window size, client paths, external tool definitions | `%APPDATA%\MannyConnect\settings.json` | No secrets are stored here |
 | Trusted SSH host keys | `%APPDATA%\MannyConnect\known_hosts` | Public fingerprints only |
@@ -66,8 +66,9 @@ off in Settings, and administrators can turn it off for everyone with the *Don't
   with **Argon2id** (RFC 9106: 64 MiB of memory, 3 passes, 4 lanes; verified against the RFC's test vector),
   which makes each password guess slow and memory-hungry. Every saved password is encrypted with
   **AES-256-GCM** under that key, with a random nonce. Its connection's Id and field name are authenticated, so
-  values can't be swapped between connections unnoticed. There is **no default key**: a file with saved
-  passwords can't be saved without a file password. Full-file encryption also hides host names. The format uses
+  values can't be swapped between connections unnoticed. There is **no default key** and no unencrypted mode:
+  every `.mcxml` file needs a file password (at least 8 characters), and the whole connection tree, including
+  host names, user names and the file's name, is encrypted as well. The format uses
   no public-key cryptography, and AES-256 with Argon2id is considered resistant to quantum computers (Grover's
   algorithm at most halves AES-256's strength, to about 128 bits). mRemoteNG files can be converted with
   *File → Convert to MannyConnect format*, and the original is kept.

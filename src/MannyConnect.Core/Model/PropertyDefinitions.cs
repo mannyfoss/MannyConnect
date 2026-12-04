@@ -124,7 +124,13 @@ public static class Props
 
         // ---- Appearance (RDP)
         new() { Key = "Resolution", Xml = "Resolution", Label = "Resolution", Category = CatAppearance, Kind = PropertyKind.Choice, Default = "FitToWindow", Choices = ResolutionChoices, Protocols = Rdp },
-        new() { Key = "AutomaticResize", Xml = "AutomaticResize", Label = "Automatic resize", Category = CatAppearance, Kind = PropertyKind.Bool, Default = "true", Protocols = Rdp },
+        new() { Key = "AutomaticResize", Xml = "AutomaticResize", Label = "Automatic resize", Category = CatAppearance, Kind = PropertyKind.Bool, Default = "true", Protocols = Rdp,
+                Help = "With \"Fit to window\", resize the remote desktop when the tab or window changes size. When off, it keeps its starting size and is scaled to fit." },
+        new() { Key = "DesktopScale", Xml = "RDPDesktopScale", Label = "Display scaling", Category = CatAppearance, Kind = PropertyKind.Choice, Default = "Auto",
+                Choices = C("Auto", "Match this screen", "100", "100 %", "125", "125 %", "150", "150 %", "175", "175 %", "200", "200 %",
+                            "250", "250 %", "300", "300 %"),
+                Protocols = Rdp,
+                Help = "How large text and icons appear in the remote session. \"Match this screen\" uses this display's scaling (e.g. 200 % on a Retina Mac) when the desktop follows the window size." },
         new() { Key = "Colors", Xml = "Colors", Label = "Colours", Category = CatAppearance, Kind = PropertyKind.Choice, Default = "Colors16Bit",
                 Choices = C("Colors256", "256 colours", "Colors15Bit", "15-bit", "Colors16Bit", "16-bit", "Colors24Bit", "24-bit", "Colors32Bit", "32-bit"), Protocols = Rdp },
         new() { Key = "CacheBitmaps", Xml = "CacheBitmaps", Label = "Cache bitmaps", Category = CatAppearance, Kind = PropertyKind.Bool, Default = "false", Protocols = Rdp },
@@ -194,6 +200,8 @@ public static class Props
         "VNCEncoding", "VNCAuthMode", "VNCProxyType", "VNCProxyIP", "VNCProxyPort", "VNCProxyUsername", "VNCProxyPassword",
         "VNCColors", "VNCSmartSizeMode", "VNCViewOnly", "RDGatewayUsageMethod", "RDGatewayHostname",
         "RDGatewayUseConnectionCredentials", "RDGatewayUsername", "RDGatewayPassword", "RDGatewayDomain",
+        // MannyConnect additions (after mRemoteNG's own attributes; mRemoteNG ignores them).
+        "DesktopScale",
     };
 
     public static readonly string[] InheritOrder =
@@ -207,5 +215,7 @@ public static class Props
         "VNCEncoding", "VNCAuthMode", "VNCProxyType", "VNCProxyIP", "VNCProxyPort", "VNCProxyUsername",
         "VNCProxyPassword", "VNCColors", "VNCSmartSizeMode", "VNCViewOnly", "RDGatewayUsageMethod", "RDGatewayHostname",
         "RDGatewayUseConnectionCredentials", "RDGatewayUsername", "RDGatewayPassword", "RDGatewayDomain",
+        // MannyConnect additions (after mRemoteNG's own attributes; mRemoteNG ignores them).
+        "DesktopScale",
     };
 }

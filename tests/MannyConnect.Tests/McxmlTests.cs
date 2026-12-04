@@ -80,15 +80,48 @@ public class McxmlTests
     }
 
     [Fact]
-    public void Passwords_cannot_be_saved_without_a_file_password()
+    public void Mcxml_files_always_need_a_real_file_password()
     {
         Assert.Throws<FilePasswordRequiredException>(() => McxmlSerializer.Serialize(Sample(filePassword: null)));
+        Assert.Throws<FilePasswordRequiredException>(() => McxmlSerializer.Serialize(Sample(filePassword: "   ")));
 
+        // Even a file with no saved passwords is encrypted.
         var noSecrets = new ConnectionFile();
         noSecrets.Root.Add(new ConnectionNode("printer") { });
+        Assert.Throws<FilePasswordRequiredException>(() => McxmlSerializer.Serialize(noSecrets));
+        noSecrets.CustomPassword = "a real passphrase";
         var text = McxmlSerializer.Serialize(noSecrets);
-        Assert.Null(XDocument.Parse(text).Root!.Element("Encryption"));
-        Assert.Single(ConfConsSerializer.Parse(text, _ => null).Root.Children);
+        Assert.NotNull(XDocument.Parse(text).Root!.Element("Encryption"));
+        Assert.DoesNotContain("printer", text);
+        Assert.Throws<OperationCanceledException>(() => ConfConsSerializer.Parse(text, _ => null));
+        Assert.Single(ConfConsSerializer.Parse(text, _ => "a real passphrase").Root.Children);
+    }
+
+    [Fact]
+    public void Mcxml_files_are_always_fully_encrypted()
+    {
+        var file = Sample();
+        file.FullFileEncryption = false;
+        var text = McxmlSerializer.Serialize(file);
+        Assert.DoesNotContain("dc-01.school.internal", text);
+        Assert.DoesNotContain("svc-admin", text);
+        Assert.DoesNotContain("School", text);
+        Assert.Empty(XDocument.Parse(text).Root!.Elements("Node"));
+        var reloaded = Reload(text);
+        Assert.Equal("School", reloaded.Name);
+        Assert.False(reloaded.WasUnencrypted);
+    }
+
+    [Fact]
+    public void Older_unencrypted_files_still_open_and_are_flagged()
+    {
+        // As written by earlier versions: no file password, tree in the clear.
+        var plain = new XElement("MannyConnect", new XAttribute("FormatVersion", 1), new XAttribute("Name", "Old"),
+            new XElement("Node", new XAttribute("Name", "printer"), new XAttribute("Type", "Connection"), new XAttribute("Id", Guid.NewGuid())));
+        var old = ConfConsSerializer.Parse(plain.ToString(), _ => null);
+        Assert.True(old.WasUnencrypted);
+        Assert.Single(old.Root.Children);
+        Assert.Throws<FilePasswordRequiredException>(() => McxmlSerializer.Serialize(old));
     }
 
     [Fact]
@@ -104,16 +137,13 @@ public class McxmlTests
     }
 
     [Fact]
-    public void A_secret_moved_to_another_connection_is_rejected()
+    public void Swapping_in_content_from_another_file_is_rejected()
     {
-        var doc = XDocument.Parse(McxmlSerializer.Serialize(Sample()));
-        var nodes = doc.Descendants("Node").Where(n => n.Attribute("Type")?.Value == "Connection").ToList();
-        nodes[1].SetAttributeValue("Password", nodes[0].Attribute("Password")!.Value); // copy dc-01's password onto sw-01
-
-        var file = Reload(doc.ToString());
-        Assert.Equal("DcPassword1", file.Root.Children[0].Children[0].Password);
-        Assert.Equal("", file.Root.Children[0].Children[1].Password);
-        Assert.Equal(1, file.UnreadableSecrets);
+        // Same password, different file (different salt and key): the content can't be transplanted.
+        var a = XDocument.Parse(McxmlSerializer.Serialize(Sample()));
+        var b = XDocument.Parse(McxmlSerializer.Serialize(Sample()));
+        a.Root!.Element("EncryptedContent")!.Value = b.Root!.Element("EncryptedContent")!.Value;
+        Assert.Throws<ConnectionFileException>(() => Reload(a.ToString()));
     }
 
     [Fact]
@@ -162,7 +192,7 @@ public class McxmlTests
     [Fact]
     public void Newer_format_versions_are_refused_clearly()
     {
-        var doc = XDocument.Parse(McxmlSerializer.Serialize(Sample(filePassword: null).Also(f => ClearSecrets(f.Root))));
+        var doc = XDocument.Parse(McxmlSerializer.Serialize(Sample()));
         doc.Root!.SetAttributeValue("FormatVersion", 99);
         var ex = Assert.Throws<ConnectionFileException>(() => ConfConsSerializer.Parse(doc.ToString(), _ => null));
         Assert.Contains("newer version", ex.Message);

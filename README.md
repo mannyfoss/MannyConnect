@@ -115,6 +115,15 @@ template in `installer/policy/` (`HKLM\SOFTWARE\Policies\MannyConnect`); on Linu
 **Interface size:** Settings → General → Interface size. *Automatic* switches to a compact layout on small or
 highly scaled screens (for example 1920×1200 at 150%).
 
+**Connection tree:** View → Connection tree (or Settings → General). *Detailed* shows the host under each name,
+*Compact* (the default) one line with the protocol badge, and *Names only* fits the most connections on screen.
+The host is shown when you hover over an entry.
+
+**RDP display (macOS and Linux):** a connection's *Resolution*, *Automatic resize*, *Colours* and *Display
+scaling* are used by the built-in client and by xfreerdp. *Fit to window* follows the tab's size; a fixed
+resolution is used as is and scaled to fit. *Display scaling → Match this screen* uses the display's scaling
+(for example 200 % on a Retina Mac), so text isn't tiny.
+
 ## Project layout
 
 ```
@@ -139,8 +148,8 @@ mRemoteNG file.
 | Opens in mRemoteNG | Yes | No |
 | Key derivation | PBKDF2-HMAC-SHA1, once **per saved password** (50,000 rounds for new files) | **Argon2id** once per file (64 MiB, 3 passes, 4 lanes; RFC 9106) |
 | Encryption | AES-256-GCM | AES-256-GCM, with each value bound to its connection and field |
-| Without a file password | Publicly known default key (`mR3m`): passwords are only obscured | Saved passwords **require** a file password; there's no default key |
-| Full-file encryption | Optional | Optional |
+| Without a file password | Publicly known default key (`mR3m`): passwords are only obscured | Not possible: every `.mcxml` file **requires** a file password (at least 8 characters); there's no default key |
+| Full-file encryption | Optional | **Always**: host names, user names and the whole tree are encrypted |
 | Tampering | Detected per value | Detected per value, and values can't be moved between connections |
 | Open time with many passwords | Grows with each saved password | About 0.4 s regardless of size |
 
@@ -156,10 +165,10 @@ shows a strength hint.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<MannyConnect FormatVersion="1" Name="Connections" FullFileEncryption="false">
+<MannyConnect FormatVersion="1" Name="Connections" FullFileEncryption="true">
   <Encryption Cipher="AES-256-GCM" Kdf="Argon2id" Memory="65536" Iterations="3" Parallelism="4"
               Salt="base64(16 random bytes)" Check="sealed('MannyConnect', context 'check')" />
-  <Node Name="…" Type="Connection" Id="…" Password="sealed(password, context 'value\n{Id}\nPassword')" … />
+  <EncryptedContent>sealed(&lt;Content Name="…"&gt;&lt;Node … /&gt;…&lt;/Content&gt;, context 'content')</EncryptedContent>
 </MannyConnect>
 ```
 
@@ -167,8 +176,11 @@ shows a strength hint.
 * `sealed(x, context)` = base64(12-byte random nonce ‖ AES-256-GCM ciphertext ‖ 16-byte tag), with `context`
   (UTF-8) as associated data.
 * `Check` lets a wrong password be told apart from a damaged file.
-* With full-file encryption, the `Node` elements are wrapped in `<Content>` and stored as
-  `<EncryptedContent>sealed(content, 'content')</EncryptedContent>`.
+* The `Node` elements (and the file's real name) are wrapped in `<Content>` and stored as
+  `<EncryptedContent>sealed(content, 'content')</EncryptedContent>`. Inside it, each saved password is also
+  sealed on its own with context `value\n{Id}\n{Property}`, so it can't be moved to another connection or field.
+* Files saved by MannyConnect 0.5.x without a password or without full encryption still open; they are fully
+  encrypted (and need a file password) the next time they're saved. Weaker key settings are upgraded then too.
 * Node attributes (properties, `Inherit…` flags) are the same as in mRemoteNG's confCons.xml 2.8.
 * When opening a file, its key settings are bounds-checked (8 MiB–1 GiB of memory, at most 20 passes), so a
   hostile file can't exhaust the computer.

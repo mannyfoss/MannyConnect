@@ -657,8 +657,11 @@ static void mc_resize(mcContext* mc, UINT32 w, UINT32 h)
 	layout.PhysicalWidth = layout.Width;
 	layout.PhysicalHeight = h;
 	layout.Orientation = ORIENTATION_LANDSCAPE;
-	layout.DesktopScaleFactor = 100;
-	layout.DeviceScaleFactor = 100;
+	/* Keep the scaling chosen in the connection's settings (/scale-desktop, /scale) when the size changes. */
+	UINT32 desktopScale = freerdp_settings_get_uint32(settings, FreeRDP_DesktopScaleFactor);
+	UINT32 deviceScale = freerdp_settings_get_uint32(settings, FreeRDP_DeviceScaleFactor);
+	layout.DesktopScaleFactor = (desktopScale >= 100 && desktopScale <= 500) ? desktopScale : 100;
+	layout.DeviceScaleFactor = (deviceScale == 140 || deviceScale == 180) ? deviceScale : 100;
 	mc->disp->SendMonitorLayout(mc->disp, 1, &layout);
 }
 

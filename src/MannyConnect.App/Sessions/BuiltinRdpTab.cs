@@ -42,8 +42,11 @@ public sealed class BuiltinRdpTab : SessionTab
     /// <summary>Drawn by MannyConnect, so screenshots are exact and need no screen-recording permission.</summary>
     protected override bool CapturesFromScreen => false;
 
-    /// <summary>A fixed resolution or "smart size" scales the remote desktop to the tab; otherwise it follows the tab's size.</summary>
-    private bool FixedSize => Node.Get("Resolution") == "SmartSize" || Launcher.ParseResolution(Node.Get("Resolution")) is not null;
+    /// <summary>
+    /// A fixed resolution, "smart size" or "Automatic resize" off scales the remote desktop to the tab; otherwise it
+    /// follows the tab's size.
+    /// </summary>
+    private bool FixedSize => !Launcher.FollowsWindowSize(Node);
 
     protected override Control CreateContent()
     {
@@ -72,6 +75,20 @@ public sealed class BuiltinRdpTab : SessionTab
         return grid;
     }
 
+    /// <summary>A short summary of the display settings used, for the log.</summary>
+    private static string DescribeDisplay(IEnumerable<string> args)
+    {
+        string? size = null, scale = null;
+        var dynamic = false;
+        foreach (var a in args)
+        {
+            if (a.StartsWith("/size:", StringComparison.Ordinal)) size = a[6..];
+            else if (a.StartsWith("/scale-desktop:", StringComparison.Ordinal)) scale = a[15..] + " %";
+            else if (a is "+dynamic-resolution" or "/dynamic-resolution") dynamic = true;
+        }
+        return $"desktop {size ?? "default"}{(dynamic ? " (follows the tab size)" : " (scaled to fit)")}, scaling {scale ?? "100 %"}";
+    }
+
     private async Task<string> GetPasswordAsync()
     {
         var password = Node.Password;
@@ -97,8 +114,12 @@ public sealed class BuiltinRdpTab : SessionTab
         for (var i = 0; i < 20 && view.Bounds.Width < 1; i++) await Task.Delay(50, ct);
         var (w, h) = view.PixelSize();
 
-        // Like the embedded xfreerdp tab: start at the tab's size; fixed resolutions and smart sizing scale to fit.
-        var args = Launcher.BuildFreeRdpArgs(Node, v3: true, (w, h), builtin: true);
+        // The connection's resolution, colours and scaling: "Fit to window" starts at the tab's size and follows it;
+        // a fixed resolution is used as is and scaled to fit. "Match this screen" scaling uses this display's scale.
+        view.ScaleToFit = FixedSize;
+        var displayScale = TopLevel.GetTopLevel(view)?.RenderScaling ?? 1;
+        var args = Launcher.BuildFreeRdpArgs(Node, v3: true, (w, h), builtin: true, displayScale: displayScale);
+        Owner.AddLog("Info", $"\"{Node.Name}\": {DescribeDisplay(args)}.");
         _surfaceDir = RdpHelper.CreateSurfaceDirectory();
         Directory.CreateDirectory(RdpHelper.ConfigDirectory);
         var psi = RdpHelper.BuildStartInfo(helper, args, password, _surfaceDir, RdpHelper.ConfigDirectory);

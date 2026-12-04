@@ -48,6 +48,12 @@ public sealed class ConnectionFile
     /// <summary>The .mcxml key derived from <see cref="CustomPassword"/> (kept so saving doesn't re-run Argon2).</summary>
     internal Serialization.McxmlKey? McxmlKey { get; set; }
 
+    /// <summary>
+    /// True when an .mcxml file was opened with its connections unencrypted (made by an older MannyConnect, before
+    /// every .mcxml file was fully encrypted). Everything is encrypted the next time it is saved.
+    /// </summary>
+    public bool WasUnencrypted { get; set; }
+
     /// <summary>Saved passwords that couldn't be decrypted when the file was loaded (damaged or tampered with).</summary>
     public int UnreadableSecrets { get; set; }
 
