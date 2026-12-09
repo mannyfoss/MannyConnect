@@ -101,7 +101,13 @@ public sealed class SshBackend : ITerminalBackend
             };
             methods.Add(kbd);
 
-            var info = new ConnectionInfo(_host, _port, _user, methods.ToArray()) { Timeout = TimeSpan.FromSeconds(15) };
+            // SSH.NET applies ConnectionInfo.Timeout to every wait in the handshake, including the
+            // wait for keyboard-interactive authentication while the user is typing a password or
+            // one-time code, and the key exchange while the host key question is open. Like PuTTY,
+            // leave the login grace period to the server (OpenSSH LoginGraceTime defaults to 120 s);
+            // only reaching the host is held to a short limit, by the probe below.
+            ProbeReachable(ct);
+            var info = new ConnectionInfo(_host, _port, _user, methods.ToArray()) { Timeout = LoginTimeout };
             var client = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
             client.HostKeyReceived += (_, e) => e.CanTrust = VerifyHostKey(e.HostKeyName, e.FingerPrintSHA256);
 
@@ -132,6 +138,21 @@ public sealed class SshBackend : ITerminalBackend
         _stream = _client.CreateShellStream("xterm-256color", (uint)Math.Max(cols, 20), (uint)Math.Max(rows, 5), 0, 0, 1 << 16, modes);
         _stream.DataReceived += (_, e) => DataReceived?.Invoke(e.Data);
         _stream.Closed += (_, _) => RaiseClosed(null);
+    }
+
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>Upper bound on each SSH handshake step, longer than common server login grace times.</summary>
+    internal static readonly TimeSpan LoginTimeout = TimeSpan.FromMinutes(3);
+
+    /// <summary>Fails fast when the host can't be reached, since the SSH timeout itself is long.</summary>
+    private void ProbeReachable(CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ConnectTimeout);
+        using var tcp = new TcpClient();
+        try { tcp.ConnectAsync(_host, _port, timeout.Token).AsTask().GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TimeoutException(); }
     }
 
     private bool VerifyHostKey(string algorithm, string fingerprint)
