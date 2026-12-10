@@ -41,6 +41,12 @@ big("WelcomeDlg", "Welcome to the [ProductName] [ProductVersion] Setup Wizard",
     "Setup will take you through installing [ProductName] on this computer, one step at a time: "
     "the license, where to install it, and a final check before anything is changed.  "
     "Click Next to continue, or Cancel to exit Setup.")
+# Shown only when an earlier MannyConnect is installed (FindRelatedProducts sets WIX_UPGRADE_DETECTED).
+ctl("WelcomeDlg", "UpgradeNote", "Text", 20, 155, 330, 60, TXT & ~1, "",
+    "An earlier version of [ProductName] is installed on this computer.  "
+    "Setup will uninstall it and then install [ProductName] [ProductVersion] in the same place. "
+    "Your connections and settings are kept. Click Cancel to keep the installed version.")
+conds.append(["WelcomeDlg", "UpgradeNote", "Show", "WIX_UPGRADE_DETECTED"])
 nav("WelcomeDlg", nxt="LicenseAgreementDlg", first_next="Next")
 
 # 2. License (GPL: shown for review; no "I accept" needed to install or use the program)
@@ -187,7 +193,7 @@ write("TextStyle", ["TextStyle", "FaceName", "Size", "Color", "StyleBits"],
 # Standard UI tables the dialog handler expects to exist even when this wizard doesn't use them
 # (without them Windows Installer stops with error 2881, "CMsiHandler initialization failed").
 write("ControlCondition", ["Dialog_", "Control_", "Action", "Condition"],
-      ["s72", "s50", "s50", "s255"], "ControlCondition\tDialog_\tControl_\tAction\tCondition", [])
+      ["s72", "s50", "s50", "s255"], "ControlCondition\tDialog_\tControl_\tAction\tCondition", conds)
 write("CheckBox", ["Property", "Value"], ["s72", "S64"], "CheckBox\tProperty", [])
 write("RadioButton", ["Property", "Order", "Value", "X", "Y", "Width", "Height", "Text", "Help"],
       ["s72", "i2", "s64", "i2", "i2", "i2", "i2", "L64", "L50"], "RadioButton\tProperty\tOrder", [])
