@@ -20,7 +20,7 @@ the MSI doesn't show it again. On every platform, **Help › View License** show
 **Windows, managed deployment:** `MannyConnect-<version>-x64.msi` installs per-machine to Program Files.
 Double-click it for a step-by-step setup wizard: welcome, the license, destination folder, then install. As usual
 for GPL software the license is there to review, not to accept. Install silently with
-`msiexec /i MannyConnect-0.6.1-x64.msi /qn` (no wizard). Build it with
+`msiexec /i MannyConnect-0.6.2-x64.msi /qn` (no wizard). Build it with
 `installer/build-msi.sh` (wixl and msibuild from msitools).
 
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
