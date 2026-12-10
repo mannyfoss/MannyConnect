@@ -1,0 +1,87 @@
+Dialog_	Control	Type	X	Y	Width	Height	Attributes	Property	Text	Control_Next	Help
+s72	s50	s20	i2	i2	i2	i2	I4	S72	L0	S50	L50
+Control	Dialog_	Control
+WelcomeDlg	Title	Text	20	20	330	40	196611		{\MCBig}Welcome to the [ProductName] [ProductVersion] Setup Wizard		
+WelcomeDlg	Description	Text	20	70	330	80	196611		Setup will take you through installing [ProductName] on this computer, one step at a time: the license, where to install it, and a final check before anything is changed.  Click Next to continue, or Cancel to exit Setup.		
+WelcomeDlg	BottomLine	Line	0	234	370	0	1				
+WelcomeDlg	Back	PushButton	180	243	56	17	1		&Back	Next	
+WelcomeDlg	Next	PushButton	236	243	56	17	3		&Next	Cancel	
+WelcomeDlg	Cancel	PushButton	304	243	56	17	3		Cancel	Back	
+LicenseAgreementDlg	BannerTitle	Text	15	8	340	15	196611		{\MCTitle}License		
+LicenseAgreementDlg	BannerDesc	Text	25	25	330	15	196611		Please review the license terms before installing [ProductName].		
+LicenseAgreementDlg	BannerLine	Line	0	44	370	0	1				
+LicenseAgreementDlg	LicenseText	ScrollableText	20	52	330	150	7		@LICENSE_RTF@	Back	
+LicenseAgreementDlg	LicenseNote	Text	20	206	330	24	196611		[ProductName] is free software. The GNU GPL gives you the right to copy, change and share it; you don't need to accept it to install or use [ProductName]. Click Next to continue.		
+LicenseAgreementDlg	BottomLine	Line	0	234	370	0	1				
+LicenseAgreementDlg	Back	PushButton	180	243	56	17	3		&Back	Next	
+LicenseAgreementDlg	Next	PushButton	236	243	56	17	3		&Next	Cancel	
+LicenseAgreementDlg	Cancel	PushButton	304	243	56	17	3		Cancel	LicenseText	
+InstallDirDlg	BannerTitle	Text	15	8	340	15	196611		{\MCTitle}Destination Folder		
+InstallDirDlg	BannerDesc	Text	25	25	330	15	196611		Click Next to install to this folder, or type a different one.		
+InstallDirDlg	BannerLine	Line	0	44	370	0	1				
+InstallDirDlg	FolderLabel	Text	20	60	330	15	3		Install [ProductName] to:		
+InstallDirDlg	Folder	PathEdit	20	76	330	18	7	INSTALLDIR		Back	
+InstallDirDlg	BottomLine	Line	0	234	370	0	1				
+InstallDirDlg	Back	PushButton	180	243	56	17	3		&Back	Next	
+InstallDirDlg	Next	PushButton	236	243	56	17	3		&Next	Cancel	
+InstallDirDlg	Cancel	PushButton	304	243	56	17	3		Cancel	Folder	
+VerifyReadyDlg	BannerTitle	Text	15	8	340	15	196611		{\MCTitle}Ready to Install [ProductName]		
+VerifyReadyDlg	BannerDesc	Text	25	25	330	15	196611		Setup is ready to install [ProductName] [ProductVersion].		
+VerifyReadyDlg	BannerLine	Line	0	44	370	0	1				
+VerifyReadyDlg	Text	Text	25	60	320	40	196611		Click Install to begin. Click Back to review or change any of your choices, or Cancel to exit Setup.		
+VerifyReadyDlg	Destination	Text	25	105	320	30	196611		Destination folder:  [INSTALLDIR]		
+VerifyReadyDlg	BottomLine	Line	0	234	370	0	1				
+VerifyReadyDlg	Back	PushButton	180	243	56	17	3		&Back	Next	
+VerifyReadyDlg	Next	PushButton	236	243	56	17	8388611		&Install	Cancel	
+VerifyReadyDlg	Cancel	PushButton	304	243	56	17	3		Cancel	Back	
+MaintenanceDlg	BannerTitle	Text	15	8	340	15	196611		{\MCTitle}Repair or Remove [ProductName]		
+MaintenanceDlg	BannerDesc	Text	25	25	330	15	196611		[ProductName] [ProductVersion] is already installed on this computer.		
+MaintenanceDlg	BannerLine	Line	0	44	370	0	1				
+MaintenanceDlg	RepairButton	PushButton	30	65	80	17	8388611		&Repair	RemoveButton	
+MaintenanceDlg	RepairText	Text	120	67	230	30	196611		Puts back missing or damaged program files, shortcuts and registry entries.		
+MaintenanceDlg	RemoveButton	PushButton	30	110	80	17	8388611		Re&move	Cancel	
+MaintenanceDlg	RemoveText	Text	120	112	230	30	196611		Removes [ProductName] from this computer. Your settings and connection files are kept.		
+MaintenanceDlg	BottomLine	Line	0	234	370	0	1				
+MaintenanceDlg	Cancel	PushButton	304	243	56	17	3		Cancel	RepairButton	
+ProgressDlg	BannerTitle	Text	15	8	340	15	196611		{\MCTitle}[ProductName] Setup		
+ProgressDlg	BannerDesc	Text	25	25	330	15	196611		Please wait while Setup works. This may take a minute.		
+ProgressDlg	BannerLine	Line	0	44	370	0	1				
+ProgressDlg	StatusLabel	Text	20	75	50	12	3		Status:		
+ProgressDlg	ActionText	Text	70	75	280	12	3				
+ProgressDlg	ProgressBar	ProgressBar	20	92	330	12	65537		Progress done		
+ProgressDlg	BottomLine	Line	0	234	370	0	1				
+ProgressDlg	Back	PushButton	180	243	56	17	1		&Back	Next	
+ProgressDlg	Next	PushButton	236	243	56	17	1		&Next	Cancel	
+ProgressDlg	Cancel	PushButton	304	243	56	17	3		Cancel	Back	
+ExitDialog	Title	Text	20	20	330	40	196611		{\MCBig}Completed the [ProductName] Setup Wizard		
+ExitDialog	Description	Text	20	70	330	80	196611		Click Finish to exit Setup.		
+ExitDialog	BottomLine	Line	0	234	370	0	1				
+ExitDialog	Finish	PushButton	236	243	56	17	3		&Finish	Finish	
+UserExit	Title	Text	20	20	330	40	196611		{\MCBig}[ProductName] Setup was interrupted		
+UserExit	Description	Text	20	70	330	80	196611		Your system has not been modified. To install [ProductName] later, run Setup again. Click Finish to exit Setup.		
+UserExit	BottomLine	Line	0	234	370	0	1				
+UserExit	Finish	PushButton	236	243	56	17	3		&Finish	Finish	
+FatalError	Title	Text	20	20	330	40	196611		{\MCBig}[ProductName] Setup ended prematurely		
+FatalError	Description	Text	20	70	330	80	196611		Setup ended because of an error. Your system has not been modified. To try again later, run Setup again. Click Finish to exit Setup.		
+FatalError	BottomLine	Line	0	234	370	0	1				
+FatalError	Finish	PushButton	236	243	56	17	3		&Finish	Finish	
+CancelDlg	Text	Text	20	15	220	30	196611		Are you sure you want to cancel [ProductName] Setup?		
+CancelDlg	Yes	PushButton	72	57	56	17	3		&Yes	No	
+CancelDlg	No	PushButton	132	57	56	17	3		&No	Yes	
+ErrorDlg	ErrorText	Text	20	15	230	60	131075		Information text		
+ErrorDlg	A	PushButton	100	80	56	17	3		&Abort	C	
+ErrorDlg	C	PushButton	100	80	56	17	3		&Cancel	I	
+ErrorDlg	I	PushButton	100	80	56	17	3		&Ignore	N	
+ErrorDlg	N	PushButton	100	80	56	17	3		&No	O	
+ErrorDlg	O	PushButton	100	80	56	17	3		&OK	R	
+ErrorDlg	R	PushButton	100	80	56	17	3		&Retry	Y	
+ErrorDlg	Y	PushButton	100	80	56	17	3		&Yes	A	
+FilesInUse	BannerTitle	Text	15	8	340	15	196611		{\MCTitle}Files in Use		
+FilesInUse	BannerDesc	Text	25	25	330	15	196611		Some files that need to be updated are in use.		
+FilesInUse	BannerLine	Line	0	44	370	0	1				
+FilesInUse	Text	Text	20	55	330	30	196611		These applications are using files Setup needs to update. Close them, then click Retry, or click Exit to leave Setup.		
+FilesInUse	List	ListBox	20	87	330	130	7	FileInUseProcess		Retry	
+FilesInUse	BottomLine	Line	0	234	370	0	1				
+FilesInUse	Exit	PushButton	166	243	56	17	3		E&xit	List	
+FilesInUse	Ignore	PushButton	235	243	56	17	3		&Ignore	Exit	
+FilesInUse	Retry	PushButton	304	243	56	17	3		&Retry	Ignore	

@@ -114,7 +114,8 @@ public class WebTests
             Environment.SetEnvironmentVariable("HOME", empty);
             Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", null);
             Assert.True(Path.IsPathRooted(AppSettings.Folder), AppSettings.Folder);
-            Assert.StartsWith(empty, AppSettings.Folder);
+            // On macOS .NET asks the system for Application Support, which ignores a HOME changed in-process.
+            if (OperatingSystem.IsLinux()) Assert.StartsWith(empty, AppSettings.Folder);
             Assert.True(Path.IsPathRooted(AppSettings.WebDataFolder), AppSettings.WebDataFolder);
         }
         finally

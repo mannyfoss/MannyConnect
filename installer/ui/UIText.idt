@@ -1,0 +1,21 @@
+Key	Text
+s72	L255
+UIText	Key
+AbsentPath	
+bytes	bytes
+GB	GB
+KB	KB
+MB	MB
+MenuAbsent	Entire feature will be unavailable
+MenuLocal	Will be installed on local hard drive
+NewFolder	Folder|New Folder
+SelAbsentAbsent	This feature will remain uninstalled
+SelLocalLocal	This feature will remain on your local hard drive
+SelParentCostNegNeg	This feature frees up [1] on your hard drive.
+SelParentCostPosPos	This feature requires [1] on your hard drive.
+TimeRemaining	Time remaining: {[1] minutes }{[2] seconds}
+VolumeCostAvailable	Available
+VolumeCostDifference	Difference
+VolumeCostRequired	Required
+VolumeCostSize	Disk Size
+VolumeCostVolume	Volume

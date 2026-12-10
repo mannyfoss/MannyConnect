@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace MannyConnect.App.Views;
 
@@ -72,6 +73,13 @@ public static class Dialogs
         return b;
     }
 
+    /// <summary>Shows <paramref name="w"/> modally; cancelling the token closes it as if the user cancelled.</summary>
+    private static async Task ShowDialog(Window w, Window owner, CancellationToken cancellationToken)
+    {
+        await using var closeOnCancel = cancellationToken.Register(() => Dispatcher.UIThread.Post(w.Close));
+        await w.ShowDialog(owner);
+    }
+
     public static async Task<string?> PromptPassword(Window owner, string title, string message, string? error = null)
     {
         var w = CreateWindow(title);
@@ -95,7 +103,7 @@ public static class Dialogs
     }
 
     /// <summary>Asks for a password or other secret; returns null if cancelled.</summary>
-    public static async Task<string?> PromptSecret(Window owner, string title, string message)
+    public static async Task<string?> PromptSecret(Window owner, string title, string message, CancellationToken cancellationToken = default)
     {
         var w = CreateWindow(title);
         var box = new TextBox { PasswordChar = '•' };
@@ -107,7 +115,7 @@ public static class Dialogs
         cancel.Click += (_, _) => w.Close();
         w.Content = Body(Heading(title), Paragraph(message), box, Buttons(cancel, ok));
         w.Opened += (_, _) => box.Focus();
-        await w.ShowDialog(owner);
+        await ShowDialog(w, owner, cancellationToken);
         return result;
     }
 
@@ -157,7 +165,8 @@ public static class Dialogs
     }
 
     /// <summary>SSH host key confirmation. Returns 0 = reject, 1 = connect once, 2 = trust and remember.</summary>
-    public static async Task<int> HostKey(Window owner, string host, int port, string algorithm, string fingerprint, bool changed)
+    public static async Task<int> HostKey(Window owner, string host, int port, string algorithm, string fingerprint, bool changed,
+        CancellationToken cancellationToken = default)
     {
         var w = CreateWindow(changed ? "Host key changed!" : "Unknown host key", 520);
         var result = 0;
@@ -188,7 +197,7 @@ public static class Dialogs
             CornerRadius = new CornerRadius(6),
             Background = new SolidColorBrush(Color.Parse("#20808080")),
         }, Buttons(cancel, once, remember));
-        await w.ShowDialog(owner);
+        await ShowDialog(w, owner, cancellationToken);
         return result;
     }
 
@@ -361,7 +370,8 @@ public static class Dialogs
         return result;
     }
 
-    public static async Task<string?> PromptText(Window owner, string title, string label, string initial = "")
+    public static async Task<string?> PromptText(Window owner, string title, string label, string initial = "",
+        CancellationToken cancellationToken = default)
     {
         var w = CreateWindow(title);
         var box = new TextBox { Text = initial };
@@ -373,7 +383,7 @@ public static class Dialogs
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { result = box.Text; w.Close(); } };
         w.Content = Body(Heading(title), Paragraph(label), box, Buttons(cancel, ok));
         w.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
-        await w.ShowDialog(owner);
+        await ShowDialog(w, owner, cancellationToken);
         return result;
     }
 }

@@ -1,6 +1,6 @@
 # MannyConnect: security and privacy statement
 
-*Version 0.6.0, December 2026. Prepared to support a software risk assessment, for example a request to the
+*Version 0.6.1, December 2026. Prepared to support a software risk assessment, for example a request to the
 Department of Education Victoria's IT Security Team under the "ICT Software in Schools – Risk Assessment"
 policy, which uses Safer Technologies 4 Schools (ST4S) reports.*
 
@@ -29,6 +29,7 @@ students.
 | Saved passwords in mRemoteNG-format files (confCons.xml) | Same file, per field | AES-256-GCM, key from PBKDF2-HMAC-SHA1 (50,000 rounds for new files, at least 10,000 for existing ones; random salt per value). See §4 |
 | App settings: theme, window size, client paths, external tool definitions | `%APPDATA%\MannyConnect\settings.json` | No secrets are stored here |
 | Trusted SSH host keys | `%APPDATA%\MannyConnect\known_hosts` | Public fingerprints only |
+| That the user has been shown the license (portable `MannyConnect.exe` only) | `%APPDATA%\MannyConnect\license-notice.json` | License id, date, app version and the folder the executable ran from |
 | Web certificates the user chose to trust (built-in browser) | `%APPDATA%\MannyConnect\trusted_web_certificates` | Public fingerprints only |
 | Built-in browser data: cookies, cache and site storage of pages opened in web tabs | `%LOCALAPPDATA%\MannyConnect\WebView` (`~/.local/share/MannyConnect/WebView` on Linux; WebKit's own app storage on macOS) | Protected by the user's profile permissions, like any browser profile. Delete the folder to sign out of everything |
 | Log panel | Memory only; never written to disk | Doesn't record passwords |
@@ -154,8 +155,11 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
 ## 6. Administration and deployment
 
 * **Installer:** `MannyConnect.msi`: per-machine install to `C:\Program Files\MannyConnect`, Start menu shortcut,
-  standard uninstall entry, major upgrades. Silent: `msiexec /i MannyConnect.msi /qn`, and to remove,
-  `msiexec /x MannyConnect.msi /qn`. A portable single-file `MannyConnect.exe` is also available.
+  standard uninstall entry, major upgrades. Run interactively, it's a step-by-step wizard that shows the license
+  (GPL v2) for review before installing. Silent: `msiexec /i MannyConnect.msi /qn` (no wizard), and to remove, `msiexec /x MannyConnect.msi /qn`. The MSI
+  records its install folder in `HKLM\SOFTWARE\MannyConnect` (`InstallDir`), so upgrades keep that folder and the
+  installed app doesn't show the license again. A portable single-file `MannyConnect.exe` is also available; it
+  shows each user the license on first start.
 * **Policies** (they only ever restrict users):
   * Windows: Group Policy template `installer/policy/MannyConnect.admx` / `.adml`, which writes to
     `HKLM\SOFTWARE\Policies\MannyConnect`.

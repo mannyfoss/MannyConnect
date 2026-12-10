@@ -3,7 +3,8 @@
   MannyConnect per-machine MSI (for SCCM / Intune / Group Policy deployment).
   Silent install:   msiexec /i MannyConnect.msi /qn
   Silent uninstall: msiexec /x MannyConnect.msi /qn
-  Built with wixl (msitools) or WiX 3: see build-msi.sh / README.
+  Built with wixl (msitools): see build-msi.sh. wixl can't author dialogs, so build-msi.sh then adds the
+  setup wizard (Welcome, License, Destination Folder, Ready, Progress, Finish) from installer/ui/.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="MannyConnect" Language="1033" Version="$(var.Version)" Manufacturer="MannyConnect"
@@ -18,11 +19,20 @@
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
+    <!-- Upgrades go to the folder the previous version was installed in. -->
+    <Property Id="INSTALLDIR">
+      <RegistrySearch Id="PreviousInstallDir" Root="HKLM" Key="Software\MannyConnect" Name="InstallDir" Type="raw" Win64="yes" />
+    </Property>
+
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="MannyConnect">
           <Component Id="MainExecutable" Guid="2E1A6C55-5F0B-4E0D-8C3B-1A2B3C4D5E61" Win64="yes">
             <File Id="MannyConnectExe" Name="MannyConnect.exe" Source="$(var.SourceDir)/MannyConnect.exe" KeyPath="yes" />
+          </Component>
+          <!-- Tells MannyConnect.exe it was installed by this MSI (whose wizard showed the license), not run portable. -->
+          <Component Id="InstallInfo" Guid="2E1A6C55-5F0B-4E0D-8C3B-1A2B3C4D5E64" Win64="yes">
+            <RegistryValue Root="HKLM" Key="Software\MannyConnect" Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
           </Component>
           <Component Id="Docs" Guid="2E1A6C55-5F0B-4E0D-8C3B-1A2B3C4D5E62" Win64="yes">
             <File Id="License" Name="LICENSE.txt" Source="$(var.SourceDir)/LICENSE.txt" KeyPath="yes" />
@@ -42,6 +52,7 @@
 
     <Feature Id="Main" Title="MannyConnect" Level="1">
       <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="InstallInfo" />
       <ComponentRef Id="Docs" />
       <ComponentRef Id="StartMenuShortcut" />
     </Feature>
