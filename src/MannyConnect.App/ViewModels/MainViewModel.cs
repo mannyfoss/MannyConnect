@@ -1081,14 +1081,14 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
 
     // ----------------------------------------------------------------- ISessionPrompter
 
-    public Task<string?> AskTextAsync(string title, string message, bool secret)
+    public Task<string?> AskTextAsync(string title, string message, bool secret, CancellationToken cancellationToken = default)
     {
         return Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            if (_window is null) return null;
+            if (_window is null || cancellationToken.IsCancellationRequested) return null;
             return secret
-                ? await Dialogs.PromptSecret(_window, title, message)
-                : await Dialogs.PromptText(_window, title, message);
+                ? await Dialogs.PromptSecret(_window, title, message, cancellationToken)
+                : await Dialogs.PromptText(_window, title, message, cancellationToken: cancellationToken);
         });
     }
 
@@ -1123,12 +1123,13 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     public Task ShowInfoAsync(string title, string message) =>
         _window is null ? Task.CompletedTask : Dialogs.Message(_window, title, message);
 
-    public Task<HostKeyDecision> AskHostKeyAsync(string host, int port, string algorithm, string fingerprint, bool changed)
+    public Task<HostKeyDecision> AskHostKeyAsync(string host, int port, string algorithm, string fingerprint, bool changed,
+        CancellationToken cancellationToken = default)
     {
         return Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            if (_window is null) return HostKeyDecision.Reject;
-            var r = await Dialogs.HostKey(_window, host, port, algorithm, fingerprint, changed);
+            if (_window is null || cancellationToken.IsCancellationRequested) return HostKeyDecision.Reject;
+            var r = await Dialogs.HostKey(_window, host, port, algorithm, fingerprint, changed, cancellationToken);
             return r switch { 2 => HostKeyDecision.Remember, 1 => HostKeyDecision.Once, _ => HostKeyDecision.Reject };
         });
     }

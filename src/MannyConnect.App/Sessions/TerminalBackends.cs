@@ -11,10 +11,15 @@ public enum HostKeyDecision { Reject, Once, Remember }
 /// <summary>Questions a connection may need to ask the user. Implementations must be thread-safe.</summary>
 public interface ISessionPrompter
 {
-    /// <summary>Returns null if the user cancels.</summary>
-    Task<string?> AskTextAsync(string title, string message, bool secret);
+    /// <summary>
+    /// Returns null if the user cancels. Cancelling <paramref name="cancellationToken"/> closes the question
+    /// (for example when the server hangs up) and also returns null.
+    /// </summary>
+    Task<string?> AskTextAsync(string title, string message, bool secret, CancellationToken cancellationToken = default);
 
-    Task<HostKeyDecision> AskHostKeyAsync(string host, int port, string algorithm, string fingerprint, bool changed);
+    /// <summary>Cancelling <paramref name="cancellationToken"/> closes the question and returns Reject.</summary>
+    Task<HostKeyDecision> AskHostKeyAsync(string host, int port, string algorithm, string fingerprint, bool changed,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>A byte stream to a remote shell (SSH, Telnet or raw TCP).</summary>
@@ -64,21 +69,26 @@ public sealed class SshBackend : ITerminalBackend
     public Task ConnectAsync(int cols, int rows, CancellationToken cancellationToken) =>
         Task.Run(() => ConnectCore(cols, rows, cancellationToken), cancellationToken);
 
-    private T Ask<T>(Func<Task<T>> question) => question().GetAwaiter().GetResult();
+    private static T Ask<T>(Func<Task<T>> question) => question().GetAwaiter().GetResult();
 
     private void ConnectCore(int cols, int rows, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(_user))
         {
-            _user = Ask(() => _prompter.AskTextAsync("User name", $"Log in to {_host} as:", secret: false))?.Trim()
+            _user = Ask(() => _prompter.AskTextAsync("User name", $"Log in to {_host} as:", secret: false, ct))?.Trim()
                     ?? throw new OperationCanceledException();
             if (_user.Length == 0) throw new OperationCanceledException();
         }
 
         var keys = LoadDefaultKeys();
+        string? approvedKey = null; // "algorithm fingerprint" the user accepted for this connection
+        var hostKeyQuestions = 0;
         for (var attempt = 0; ; attempt++)
         {
             ct.ThrowIfCancellationRequested();
+            // Closes a password or one-time-code question that is still open when this attempt fails,
+            // for example because the server's login grace time ran out while the user was typing.
+            using var prompts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var methods = new List<AuthenticationMethod>();
             if (keys.Count > 0) methods.Add(new PrivateKeyAuthenticationMethod(_user, keys.ToArray()));
             if (!string.IsNullOrEmpty(_password)) methods.Add(new PasswordAuthenticationMethod(_user, _password));
@@ -94,7 +104,8 @@ public sealed class SshBackend : ITerminalBackend
                         continue;
                     }
                     var answer = Ask(() => _prompter.AskTextAsync($"{_user}@{_host}",
-                        string.IsNullOrWhiteSpace(prompt.Request) ? "Response:" : prompt.Request.Trim(), secret: !prompt.IsEchoed));
+                        string.IsNullOrWhiteSpace(prompt.Request) ? "Response:" : prompt.Request.Trim(), secret: !prompt.IsEchoed,
+                        prompts.Token));
                     prompt.Response = answer ?? "";
                     if (!prompt.IsEchoed && answer is not null) _password = answer;
                 }
@@ -109,7 +120,16 @@ public sealed class SshBackend : ITerminalBackend
             ProbeReachable(ct);
             var info = new ConnectionInfo(_host, _port, _user, methods.ToArray()) { Timeout = LoginTimeout };
             var client = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
-            client.HostKeyReceived += (_, e) => e.CanTrust = VerifyHostKey(e.HostKeyName, e.FingerPrintSHA256);
+            (string Algorithm, string Fingerprint, bool Changed)? unknownKey = null;
+            client.HostKeyReceived += (_, e) =>
+            {
+                var status = _knownHosts.Check(_host, _port, e.HostKeyName, e.FingerPrintSHA256);
+                e.CanTrust = status == HostKeyStatus.Trusted || approvedKey == $"{e.HostKeyName} {e.FingerPrintSHA256}";
+                // Don't ask while this connection is open: the server's login grace time would run out while the
+                // user reads the fingerprint, and SSH.NET can't notice the server hanging up until the handler
+                // returns. Refuse this connection, ask with none open, then connect again.
+                if (!e.CanTrust) unknownKey = (e.HostKeyName, e.FingerPrintSHA256, status == HostKeyStatus.Changed);
+            };
 
             try
             {
@@ -117,17 +137,29 @@ public sealed class SshBackend : ITerminalBackend
                 _client = client;
                 break;
             }
+            catch (Exception) when (unknownKey is { } key && hostKeyQuestions++ < 3)
+            {
+                client.Dispose();
+                var decision = Ask(() => _prompter.AskHostKeyAsync(_host, _port, key.Algorithm, key.Fingerprint, key.Changed, ct));
+                ct.ThrowIfCancellationRequested();
+                if (decision == HostKeyDecision.Reject) throw new SshConnectionException("The host key was not accepted.");
+                if (decision == HostKeyDecision.Remember) _knownHosts.Remember(_host, _port, key.Algorithm, key.Fingerprint);
+                approvedKey = $"{key.Algorithm} {key.Fingerprint}";
+                attempt--; // not a password attempt
+            }
             catch (SshAuthenticationException) when (attempt < 3)
             {
+                prompts.Cancel();
                 client.Dispose();
                 // Wrong or missing password: ask (again).
                 var pw = Ask(() => _prompter.AskTextAsync($"{_user}@{_host}",
-                    attempt == 0 && string.IsNullOrEmpty(_password) ? "Password:" : "Access denied. Password:", secret: true));
+                    attempt == 0 && string.IsNullOrEmpty(_password) ? "Password:" : "Access denied. Password:", secret: true, ct));
                 if (pw is null) throw new OperationCanceledException();
                 _password = pw;
             }
             catch
             {
+                prompts.Cancel();
                 client.Dispose();
                 throw;
             }
@@ -153,15 +185,6 @@ public sealed class SshBackend : ITerminalBackend
         using var tcp = new TcpClient();
         try { tcp.ConnectAsync(_host, _port, timeout.Token).AsTask().GetAwaiter().GetResult(); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TimeoutException(); }
-    }
-
-    private bool VerifyHostKey(string algorithm, string fingerprint)
-    {
-        var status = _knownHosts.Check(_host, _port, algorithm, fingerprint);
-        if (status == HostKeyStatus.Trusted) return true;
-        var decision = Ask(() => _prompter.AskHostKeyAsync(_host, _port, algorithm, fingerprint, status == HostKeyStatus.Changed));
-        if (decision == HostKeyDecision.Remember) _knownHosts.Remember(_host, _port, algorithm, fingerprint);
-        return decision != HostKeyDecision.Reject;
     }
 
     /// <summary>Unencrypted keys from ~/.ssh, like the OpenSSH client uses by default.</summary>
