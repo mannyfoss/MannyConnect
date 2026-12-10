@@ -12,11 +12,16 @@ mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sess
 
 ## Running it
 
-**Windows, no install:** run `MannyConnect.exe` (self-contained, no .NET install needed).
+**Windows, no install (portable):** run `MannyConnect.exe` (self-contained, no .NET install needed). The first
+time each Windows user starts it, it shows the license (GPL v2) to review; that it was shown is remembered in
+`%APPDATA%\MannyConnect\license-notice.json` with the rest of that user's MannyConnect settings. A copy installed by
+the MSI doesn't show it again. On every platform, **Help › View License** shows the license any time.
 
 **Windows, managed deployment:** `MannyConnect-<version>-x64.msi` installs per-machine to Program Files.
-Install silently with `msiexec /i MannyConnect-0.6.0-x64.msi /qn`. Build it with `installer/build-msi.sh`
-(wixl/msitools) or with WiX 3 from `installer/MannyConnect.wxs`.
+Double-click it for a step-by-step setup wizard: welcome, the license, destination folder, then install. As usual
+for GPL software the license is there to review, not to accept. Install silently with
+`msiexec /i MannyConnect-0.6.0-x64.msi /qn` (no wizard). Build it with
+`installer/build-msi.sh` (wixl and msibuild from msitools).
 
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
 old install, and your settings, trusted host keys and connection files are copied across on first run.

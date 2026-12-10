@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Exclude="Assets\*.icns" />
+    <!-- Shown by the portable executable's first-run license agreement (Views/LicenseWindow.cs). -->
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="MannyConnect.LICENSE" Link="LICENSE" />
   </ItemGroup>
 
   <ItemGroup>

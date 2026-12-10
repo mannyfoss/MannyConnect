@@ -1369,6 +1369,13 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     }
 
     [RelayCommand]
+    private async Task ViewLicense()
+    {
+        if (_window is null) return;
+        await new LicenseWindow().ShowDialog(_window);
+    }
+
+    [RelayCommand]
     private async Task About()
     {
         if (_window is null) return;

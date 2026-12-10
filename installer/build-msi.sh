@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds installer/out/MannyConnect-<version>-x64.msi from a win-x64 publish, using wixl (msitools) on Linux.
-# On Windows you can build the same MannyConnect.wxs with WiX 3: candle -dVersion=... -dSourceDir=... then light.
+# Then add-msi-ui.sh adds the setup wizard (with the license agreement step), using msibuild from msitools too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export AVALONIA_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
@@ -18,4 +18,5 @@ OUTDIR="$PWD/installer/out"
 cp installer/MannyConnect.wxs "$STAGE/"
 (cd "$STAGE" && wixl -a x64 -D Version="$VERSION" -D SourceDir=. -o "$OUTDIR/MannyConnect-$VERSION-x64.msi" MannyConnect.wxs)
 rm -rf "$STAGE"
+installer/add-msi-ui.sh "$OUTDIR/MannyConnect-$VERSION-x64.msi" LICENSE
 echo "Built installer/out/MannyConnect-$VERSION-x64.msi"

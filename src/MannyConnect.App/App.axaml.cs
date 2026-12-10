@@ -20,12 +20,39 @@ public partial class App : Application
             Policy.Load();
             var settings = AppSettings.Load();
             ApplyTheme(settings.Theme);
-            var vm = new MainViewModel(settings);
-            var window = new MainWindow { DataContext = vm };
-            vm.Attach(window);
-            desktop.MainWindow = window;
+
+            if (LicenseNotice.MustShow(AppContext.BaseDirectory))
+            {
+                // Portable copy, first start for this user: show the license, then open the app.
+                // Don't let closing the license window (the only window so far) end the app on its own.
+                var shutdownMode = desktop.ShutdownMode;
+                desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                var license = new LicenseWindow(firstRun: true);
+                license.Closed += (_, _) =>
+                {
+                    var version = typeof(App).Assembly.GetName().Version?.ToString(3);
+                    LicenseNotice.RecordShown(version, AppContext.BaseDirectory);
+                    var main = CreateMainWindow(settings);
+                    desktop.MainWindow = main;
+                    main.Show();
+                    desktop.ShutdownMode = shutdownMode;
+                };
+                desktop.MainWindow = license;
+            }
+            else
+            {
+                desktop.MainWindow = CreateMainWindow(settings);
+            }
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static MainWindow CreateMainWindow(AppSettings settings)
+    {
+        var vm = new MainViewModel(settings);
+        var window = new MainWindow { DataContext = vm };
+        vm.Attach(window);
+        return window;
     }
 
     /// <summary>Switches between the compact and standard layouts.</summary>
