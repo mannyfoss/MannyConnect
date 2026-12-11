@@ -21,23 +21,24 @@ public class RdpHelperTests
         Assert.Equal(expected, RdpHelper.Resolve(choice, available));
 
     [Fact]
-    public void PasswordStaysOffTheCommandLine()
+    public void PasswordStaysOffTheCommandLineAndOutOfTheEnvironment()
     {
-        var psi = RdpHelper.BuildStartInfo("/opt/mannyconnect/mannyconnect-rdp",
-            new[] { "/v:server01.example.com:3389", "/u:user" }, "S3cret!pw", "/dev/shm/x", "/home/u/.config/MannyConnect/freerdp");
+        var psi = RdpHelper.BuildStartInfo("/opt/mannyconnect/mannyconnect-rdp", "/dev/shm/x", "/home/u/.config/MannyConnect/freerdp");
+        var input = RdpHelper.BuildArgsInput(new[] { "/v:server01.example.com:3389", "/u:user" }, "S3cret!pw");
 
-        Assert.Equal(new[] { "/args-from:env:" + RdpHelper.ArgsVariable }, psi.ArgumentList);
-        Assert.DoesNotContain("S3cret", psi.Arguments);
-        Assert.Contains("/p:S3cret!pw", psi.Environment[RdpHelper.ArgsVariable]!.Split('\n'));
+        Assert.Equal(new[] { RdpHelper.ArgsOnStdinFlag }, psi.ArgumentList);
+        Assert.DoesNotContain(psi.Environment.Values, v => v?.Contains("S3cret") == true);
         Assert.Equal("/dev/shm/x", psi.Environment[RdpHelper.SurfaceDirVariable]);
         Assert.True(psi.RedirectStandardInput && psi.RedirectStandardOutput);
+        Assert.Equal("/v:server01.example.com:3389\n/u:user\n/p:S3cret!pw\nARGS-END\n", input);
     }
 
     [Fact]
     public void RejectsLineBreaksThatWouldAddArguments()
     {
-        Assert.Throws<LaunchException>(() => RdpHelper.BuildStartInfo("h", new[] { "/v:a\n/cert:ignore" }, null, "d", "c"));
-        Assert.Throws<LaunchException>(() => RdpHelper.BuildStartInfo("h", new[] { "/v:a" }, "pw\n/cert:ignore", "d", "c"));
+        Assert.Throws<LaunchException>(() => RdpHelper.BuildArgsInput(new[] { "/v:a\n/cert:ignore" }, null));
+        Assert.Throws<LaunchException>(() => RdpHelper.BuildArgsInput(new[] { "/v:a" }, "pw\n/cert:ignore"));
+        Assert.Throws<LaunchException>(() => RdpHelper.BuildArgsInput(new[] { "ARGS-END", "/cert:ignore" }, null));
     }
 
     [Fact]
@@ -54,6 +55,28 @@ public class RdpHelperTests
 
         var external = Launcher.BuildFreeRdpArgs(node, v3: true, (1280, 800));
         Assert.Contains("/cert:tofu", external);
+    }
+
+    [Theory]
+    [InlineData("plain", "p:plain")]
+    [InlineData("a,b", "p:a\\,b")]
+    [InlineData("say \"hi\", it's", "p:say \\\"hi\\\"\\, it\\'s")]
+    [InlineData("DOMAIN\\user", "p:DOMAIN\\\\user")]
+    [InlineData("ends\\", "p:ends\\\\")]
+    public void GatewaySubOptionsEscapeWhatFreeRdpWouldSplitOrStrip(string value, string expected) =>
+        Assert.Equal(expected, Launcher.GatewaySubOption("p", value));
+
+    [Fact]
+    public void GatewayCredentialsAreEscaped()
+    {
+        var node = RdpNode();
+        node.Set("Username", "user");
+        node.Set("Password", "a,b");
+        node.Set("RDGatewayUsageMethod", "Always");
+        node.Set("RDGatewayHostname", "gw.example.com:443");
+        node.Set("RDGatewayUseConnectionCredentials", "Yes");
+        var args = Launcher.BuildFreeRdpArgs(node, v3: true, (1280, 800), builtin: true);
+        Assert.Contains("/gateway:u:user,p:a\\,b,g:gw.example.com:443", args);
     }
 
     private static ConnectionNode RdpNode(string resolution = "FitToWindow", string scale = "Auto", string autoResize = "true")

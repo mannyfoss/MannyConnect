@@ -304,11 +304,12 @@ public sealed class Launcher
             var gp = sameCreds ? node.Password : node.Get("RDGatewayPassword");
             if (v3)
             {
-                var g = $"/gateway:g:{gwHost}";
-                if (!string.IsNullOrEmpty(gu)) g += $",u:{gu}";
-                if (!string.IsNullOrEmpty(gd)) g += $",d:{gd}";
-                if (!string.IsNullOrEmpty(gp)) g += $",p:{gp}";
-                args.Add(g);
+                var parts = new List<string>();
+                if (!string.IsNullOrEmpty(gu)) parts.Add(GatewaySubOption("u", gu));
+                if (!string.IsNullOrEmpty(gd)) parts.Add(GatewaySubOption("d", gd));
+                if (!string.IsNullOrEmpty(gp)) parts.Add(GatewaySubOption("p", gp));
+                parts.Add(GatewaySubOption("g", gwHost));
+                args.Add("/gateway:" + string.Join(",", parts));
             }
             else
             {
@@ -321,17 +322,32 @@ public sealed class Launcher
         return args;
     }
 
-    private const string FreeRdpArgsVariable = "MANNYCONNECT_FREERDP_ARGS";
+    /// <summary>
+    /// One <c>key:value</c> element of FreeRDP 3's comma-separated <c>/gateway:</c> option. FreeRDP splits the list at
+    /// commas that aren't escaped or inside quotes, then removes backslash escapes from each element, so a backslash
+    /// goes before every comma, quote and backslash in the value. (Without it a comma or quote in a password broke
+    /// the option, and FreeRDP then connected without the gateway; a backslash, as in DOMAIN\user, was dropped.)
+    /// </summary>
+    public static string GatewaySubOption(string key, string value)
+    {
+        var sb = new System.Text.StringBuilder(key.Length + 1 + value.Length * 2).Append(key).Append(':');
+        foreach (var c in value)
+        {
+            if (c is '\\' or ',' or '"' or '\'') sb.Append('\\');
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
 
     /// <summary>
-    /// Starts FreeRDP without exposing secrets in the process list: FreeRDP 3 reads all arguments (including
-    /// passwords) from a private environment variable; FreeRDP 2 gets the password on stdin.
+    /// Starts FreeRDP without exposing secrets on its command line or in its environment (both readable by other
+    /// processes, <c>ps -E</c> and <c>/proc/&lt;pid&gt;/environ</c>): FreeRDP 3 reads all arguments (including
+    /// passwords) from stdin with <c>/args-from:stdin</c>; FreeRDP 2 gets the password on stdin.
     /// </summary>
     public static Process StartFreeRdp(string exe, List<string> args, string password)
     {
         var v3 = IsFreeRdp3(exe);
-        var env = new Dictionary<string, string>();
-        var useStdin = false;
+        string? stdinText = null;
         if (v3)
         {
             if (args.Any(a => a.Contains('\n') || a.Contains('\r')))
@@ -342,12 +358,12 @@ public sealed class Launcher
                 if (password.Contains('\n') || password.Contains('\r')) throw new LaunchException("The password contains a line break.");
                 all.Add("/p:" + password);
             }
-            env[FreeRdpArgsVariable] = string.Join("\n", all);
-            args = new List<string> { "/args-from:env:" + FreeRdpArgsVariable };
+            stdinText = string.Join("\n", all) + "\n";
+            args = new List<string> { "/args-from:stdin" };
         }
         else if (!string.IsNullOrEmpty(password))
         {
-            useStdin = true;
+            stdinText = password + "\n";
             args.Add("/from-stdin:force");
         }
 
@@ -361,12 +377,11 @@ public sealed class Launcher
         {
             UseShellExecute = false,
             CreateNoWindow = true,
-            RedirectStandardInput = useStdin,
+            RedirectStandardInput = stdinText is not null,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
-        foreach (var kv in env) psi.Environment[kv.Key] = kv.Value;
         Process process;
         try
         {
@@ -377,11 +392,11 @@ public sealed class Launcher
             throw new LaunchException($"Could not start \"{exe}\": {ex.Message}", ex);
         }
         ChildProcesses.Track(process);
-        if (useStdin)
+        if (stdinText is not null)
         {
             try
             {
-                process.StandardInput.WriteLine(password);
+                process.StandardInput.Write(stdinText);
                 process.StandardInput.Flush();
                 process.StandardInput.Close();
             }

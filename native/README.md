@@ -20,9 +20,10 @@ It is a separate program rather than a library inside MannyConnect for two reaso
 | `build.sh` | Builds OpenSSL, FreeRDP and the helper from source, statically, into `out/<rid>/`. |
 | `.github/workflows/native-rdp.yml` | Runs `build.sh` for linux-x64, linux-arm64, osx-arm64 and osx-x64. |
 
-* Connection settings use FreeRDP's own command-line syntax (`Launcher.BuildFreeRdpArgs`) and arrive through
-  `/args-from:env:MANNYCONNECT_FREERDP_ARGS`, so the password never shows in the process list. The helper clears
-  the variable after reading it.
+* Connection settings use FreeRDP's own command-line syntax (`Launcher.BuildFreeRdpArgs`). The helper is started
+  with `--args-on-stdin` and reads them, one per line up to `ARGS-END`, as the first lines on its standard input.
+  They include the password, so they are never on the command line or in the environment, where other processes of
+  the same user could read them (`ps -E`, `/proc/<pid>/environ`).
 * The screen is a 32-bit BGRX file in a folder only the user can open (`/dev/shm` on Linux, the per-user temporary
   folder on macOS). MannyConnect maps it and deletes the file at once.
 * Unknown or changed server certificates are shown to the user, like SSH host keys. Trusted certificates are kept
