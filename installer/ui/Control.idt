@@ -3,6 +3,7 @@ s72	s50	s20	i2	i2	i2	i2	I4	S72	L0	S50	L50
 Control	Dialog_	Control
 WelcomeDlg	Title	Text	20	20	330	40	196611		{\MCBig}Welcome to the [ProductName] [ProductVersion] Setup Wizard		
 WelcomeDlg	Description	Text	20	70	330	80	196611		Setup will take you through installing [ProductName] on this computer, one step at a time: the license, where to install it, and a final check before anything is changed.  Click Next to continue, or Cancel to exit Setup.		
+WelcomeDlg	UpgradeNote	Text	20	155	330	60	196610		An earlier version of [ProductName] is installed on this computer.  Setup will uninstall it and then install [ProductName] [ProductVersion] in the same place. Your connections and settings are kept. Click Cancel to keep the installed version.		
 WelcomeDlg	BottomLine	Line	0	234	370	0	1				
 WelcomeDlg	Back	PushButton	180	243	56	17	1		&Back	Next	
 WelcomeDlg	Next	PushButton	236	243	56	17	3		&Next	Cancel	

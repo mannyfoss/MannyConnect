@@ -18,5 +18,13 @@ OUTDIR="$PWD/installer/out"
 cp installer/MannyConnect.wxs "$STAGE/"
 (cd "$STAGE" && wixl -a x64 -D Version="$VERSION" -D SourceDir=. -o "$OUTDIR/MannyConnect-$VERSION-x64.msi" MannyConnect.wxs)
 rm -rf "$STAGE"
+# wixl leaves the File table's Version column empty. Windows Installer then treats MannyConnect.exe as unversioned,
+# and an unversioned file never replaces the versioned exe already installed: costing skips it, the old version's
+# removal deletes it, and an upgrade ends with nothing installed (0.6.1 did this). So record the exe's file version
+# (the SDK stamps <Version> as major.minor.patch.0), and make the docs companion files of the exe so they're
+# replaced whenever it is.
+(cd "$OUTDIR" && msibuild "MannyConnect-$VERSION-x64.msi" \
+  -q "UPDATE \`File\` SET \`Version\` = '$VERSION.0' WHERE \`File\` = 'MannyConnectExe'" \
+  -q "UPDATE \`File\` SET \`Version\` = 'MannyConnectExe' WHERE \`File\` <> 'MannyConnectExe'")
 installer/add-msi-ui.sh "$OUTDIR/MannyConnect-$VERSION-x64.msi" LICENSE
 echo "Built installer/out/MannyConnect-$VERSION-x64.msi"
