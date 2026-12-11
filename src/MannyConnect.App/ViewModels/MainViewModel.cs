@@ -545,6 +545,47 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         return file?.TryGetLocalPath();
     }
 
+    /// <summary>True (and says so in the status bar) when policy turns SFTP file transfer off.</summary>
+    public bool IsFileTransferBlocked()
+    {
+        if (!Policy.Current.DisableFileTransfer) return false;
+        StatusText = "File transfer is turned off by your organisation's policy.";
+        return true;
+    }
+
+    /// <summary>A save dialog with no file type filter (SFTP downloads).</summary>
+    public async Task<string?> PickSaveAnyFileAsync(string title, string suggestedName)
+    {
+        if (_window is null) return null;
+        var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            ShowOverwritePrompt = true,
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    /// <summary>An open dialog for one or more files of any type (SFTP uploads).</summary>
+    public async Task<IReadOnlyList<string>> PickOpenFilesAsync(string title)
+    {
+        if (_window is null) return Array.Empty<string>();
+        var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true });
+        return files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+    }
+
+    /// <summary>A folder picker (SFTP downloads of several items).</summary>
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        if (_window is null) return null;
+        var folders = await _window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>Asks for a line of text, starting with <paramref name="initial"/>. Null if cancelled.</summary>
+    public Task<string?> PromptTextAsync(string title, string label, string initial = "") =>
+        _window is null ? Task.FromResult<string?>(null) : Dialogs.PromptText(_window, title, label, initial);
+
     [RelayCommand]
     private async Task SaveLog()
     {
@@ -939,9 +980,19 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
             var protocol = node.Protocol;
             var user = node.Username;
             var password = node.Password;
+            var name = node.Name;
+            var sshOptions = new SshOptions(
+                KeyFile: node.Get("SSHPrivateKeyFile"),
+                UseAgent: !string.Equals(node.Get("SSHUseAgent"), "false", StringComparison.OrdinalIgnoreCase),
+                JumpHosts: node.Get("SSHJumpHost"),
+                PortForwards: node.Get("SSHPortForwards"),
+                AllowPortForwarding: !Policy.Current.DisablePortForwarding)
+            {
+                Log = (level, message) => Dispatcher.UIThread.Post(() => AddLog(level, $"\"{name}\": {message}")),
+            };
             tab = new TerminalTab(this, node, () => protocol switch
             {
-                ProtocolType.SSH2 => new SshBackend(host, port, user, password, this, KnownHosts),
+                ProtocolType.SSH2 => new SshBackend(host, port, user, password, this, KnownHosts, sshOptions),
                 ProtocolType.Telnet => new TelnetBackend(host, port, raw: false),
                 _ => new TelnetBackend(host, port, raw: true),
             }, new AppSettingsView(Settings.TerminalFontFamily, Settings.TerminalFontSize,

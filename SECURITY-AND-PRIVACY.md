@@ -55,7 +55,7 @@ off in Settings, and administrators can turn it off for everyone with the *Don't
 | RDP (macOS, Linux), built-in client (default when included) | `mannyconnect-rdp`, a separate helper program built from FreeRDP 3 and OpenSSL 3.5 and shipped with MannyConnect, drawn in a tab | TLS / NLA, as above. Certificates the system doesn't trust are shown to the user with their SHA-256 fingerprint; a trusted certificate is remembered (in FreeRDP's format, in MannyConnect's settings folder) and a changed one triggers a warning. *Don't connect if authentication fails* refuses untrusted certificates outright |
 | RDP (Linux), external client | FreeRDP (`xfreerdp`) installed by the user, embedded in a tab or in its own window | TLS / NLA, as above (FreeRDP trusts a server's certificate on first use) |
 | RDP (macOS), external client | Windows App, in its own window | As configured in Windows App |
-| SSH v2 | Built-in terminal (SSH.NET) | SSH encryption. Host keys are verified: the user confirms unknown keys and is warned when a known key changes |
+| SSH v2 | Built-in terminal (SSH.NET) | SSH encryption. Host keys are verified: the user confirms unknown keys and is warned when a known key changes, including for each jump host. Keys can come from the SSH agent (private keys stay in the agent) or from key files; a key file's passphrase is asked once and the unlocked key is kept in memory only until MannyConnect quits. A connection's password is never sent to its jump hosts. Port forwards listen on the loopback address only. The SFTP browser uses a separate connection with the same checks |
 | VNC | Built-in viewer (MarcusW.VncClient) | **None** beyond the VNC password challenge. Use through a VPN or SSH tunnel, or block by policy |
 | Telnet, rlogin, raw TCP | Built-in terminal | **None.** The app logs a warning on each use. Recommended to block by policy (§6) |
 | HTTP / HTTPS | A browser tab using the operating system's web engine (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux), so security updates come from Windows Update / the OS. Falls back to the default browser if no engine is available or the setting is off. Only `http://` and `https://` addresses are allowed; links to `file:`, custom app handlers and the like are blocked, and developer tools are off | HTTPS as provided by the server. Certificates the system doesn't trust (common on switches and printers) are shown to the user with their SHA-256 fingerprint before the page loads; once trusted, **only that exact certificate** is accepted, and a changed certificate triggers a warning, like SSH host keys. Plain HTTP pages are labelled *Not secure* |
@@ -174,6 +174,8 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
   | Disable external tools (`DisableExternalTools`) | No external programs are started from MannyConnect |
   | Always confirm multi-line pastes (`ForcePasteWarning`) | The paste warning can't be turned off |
   | Don't check for updates (`DisableUpdateCheck`) | MannyConnect never contacts GitHub to look for new versions |
+  | Turn off SSH port forwarding (`DisablePortForwarding`) | Tunnels set on connections (L, R, D) aren't opened, in the built-in client or the external `ssh` |
+  | Turn off SFTP file transfer (`DisableFileTransfer`) | SSH tabs don't offer the file browser |
 
   Active policies are shown in Settings, in About, and in the log.
 * **Files on disk:** program files under Program Files; per-user data under `%APPDATA%\MannyConnect`; nothing

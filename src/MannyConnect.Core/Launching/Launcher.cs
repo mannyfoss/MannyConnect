@@ -534,7 +534,8 @@ public sealed class Launcher
         var user = node.Username;
         return node.Protocol switch
         {
-            ProtocolType.SSH1 or ProtocolType.SSH2 => BuildSsh(host, port, user),
+            ProtocolType.SSH1 => BuildSsh(host, port, user, null),
+            ProtocolType.SSH2 => BuildSsh(host, port, user, node),
             ProtocolType.Telnet => new List<string> { "telnet", host, port },
             ProtocolType.Rlogin => string.IsNullOrEmpty(user)
                 ? new List<string> { "rlogin", host }
@@ -543,10 +544,31 @@ public sealed class Launcher
             _ => throw new LaunchException("Not a terminal protocol."),
         };
 
-        static List<string> BuildSsh(string host, string port, string user)
+        static List<string> BuildSsh(string host, string port, string user, ConnectionNode? ssh2)
         {
             var cmd = new List<string> { "ssh" };
             if (port != "22") { cmd.Add("-p"); cmd.Add(port); }
+            if (ssh2 is not null)
+            {
+                // The same settings the built-in client uses; ConnectionSafety.Validate has already parsed them.
+                var key = ssh2.Get("SSHPrivateKeyFile").Trim().Trim('"');
+                if (key.Length > 0) { cmd.Add("-i"); cmd.Add(key); }
+                if (string.Equals(ssh2.Get("SSHUseAgent"), "false", StringComparison.OrdinalIgnoreCase))
+                    cmd.Add("-oIdentityAgent=none");
+                var jumps = Ssh.JumpHost.ParseList(ssh2.Get("SSHJumpHost"));
+                if (jumps.Count > 0) { cmd.Add("-J"); cmd.Add(string.Join(",", jumps)); }
+                if (!Settings.Policy.Current.DisablePortForwarding)
+                {
+                    foreach (var f in Ssh.PortForward.ParseList(ssh2.Get("SSHPortForwards")))
+                    {
+                        cmd.Add(f.Kind switch { Ssh.ForwardKind.Local => "-L", Ssh.ForwardKind.Remote => "-R", _ => "-D" });
+                        var target = f.TargetHost is { } t && t.Contains(':') ? $"[{t}]" : f.TargetHost;
+                        cmd.Add(f.Kind == Ssh.ForwardKind.Dynamic
+                            ? $"localhost:{f.ListenPort}"
+                            : $"localhost:{f.ListenPort}:{target}:{f.TargetPort}");
+                    }
+                }
+            }
             cmd.Add("--"); // nothing after this can be read as an ssh option
             cmd.Add(string.IsNullOrEmpty(user) ? host : $"{user}@{host}");
             return cmd;

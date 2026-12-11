@@ -394,6 +394,13 @@ public sealed class TerminalTab : SessionTab
     private TerminalControl? _terminal;
     private TerminalControlModel? _model;
     private ITerminalBackend? _backend;
+    private SftpPanel? _files;
+    private ColumnDefinition? _filesColumn;
+    private GridSplitter? _filesSplitter;
+    private GridLength _filesWidth = new(380);
+
+    /// <summary>SSH tabs get the SFTP file browser, unless policy turns file transfer off.</summary>
+    private bool OffersFiles => Node.Protocol == ProtocolType.SSH2 && !MannyConnect.Core.Settings.Policy.Current.DisableFileTransfer;
 
     public TerminalTab(MainViewModel owner, ConnectionNode node, Func<ITerminalBackend> factory, AppSettingsView appearance)
         : base(owner, node)
@@ -436,10 +443,69 @@ public sealed class TerminalTab : SessionTab
             Margin = new Thickness(4, 0),
         };
         var actions = ActionButtons();
+        if (OffersFiles && actions is StackPanel panel)
+        {
+            var files = new ToggleButton
+            {
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 5,
+                    Children =
+                    {
+                        new PathIcon { Data = Application.Current!.FindResource("IconFolder") as Geometry, Width = 14, Height = 14 },
+                        new TextBlock { Text = "Files", FontSize = 12, VerticalAlignment = VerticalAlignment.Center },
+                    },
+                },
+                Padding = new Thickness(8, 4),
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            ToolTip.SetTip(files, "Browse and copy files on the server (SFTP)");
+            Avalonia.Automation.AutomationProperties.SetName(files, "Files");
+            files.IsCheckedChanged += (_, _) => ShowFiles(files.IsChecked == true);
+            panel.Children.Insert(0, files);
+        }
         Grid.SetColumn(actions, 1);
         bar.Children.Add(hint);
         bar.Children.Add(actions);
         return bar;
+    }
+
+    private void ShowFiles(bool show)
+    {
+        if (_files is null || _filesColumn is null || _filesSplitter is null) return;
+        if (show)
+        {
+            _filesColumn.Width = _filesWidth;
+            _files.IsVisible = _filesSplitter.IsVisible = true;
+            _files.EnsureLoaded();
+        }
+        else
+        {
+            if (_filesColumn.Width.Value > 0) _filesWidth = _filesColumn.Width;
+            _filesColumn.Width = new GridLength(0);
+            _files.IsVisible = _filesSplitter.IsVisible = false;
+            _terminal?.Focus();
+        }
+    }
+
+    /// <summary>Puts the SFTP panel to the right of the terminal, hidden until the Files button is pressed.</summary>
+    private Control WithFilesPanel(Control terminal)
+    {
+        if (!OffersFiles) return terminal;
+        _files = new SftpPanel(Owner, Node.Name, () => (_backend as SshBackend)?.Chain) { IsVisible = false };
+        _filesColumn = new ColumnDefinition(new GridLength(0)) { MinWidth = 0 };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 200 });
+        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        grid.ColumnDefinitions.Add(_filesColumn);
+        _filesSplitter = new GridSplitter { Width = 4, IsVisible = false, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+        Grid.SetColumn(_filesSplitter, 1);
+        Grid.SetColumn(_files, 2);
+        grid.Children.Add(terminal);
+        grid.Children.Add(_filesSplitter);
+        grid.Children.Add(_files);
+        return grid;
     }
 
     protected override Control CreateContent()
@@ -492,7 +558,7 @@ public sealed class TerminalTab : SessionTab
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
-        return new Border { Background = Brushes.Black, Padding = new Thickness(6, 4, 0, 0), Child = _terminal };
+        return WithFilesPanel(new Border { Background = Brushes.Black, Padding = new Thickness(6, 4, 0, 0), Child = _terminal });
     }
 
     protected override async Task ConnectCoreAsync(CancellationToken ct)
@@ -517,6 +583,7 @@ public sealed class TerminalTab : SessionTab
 
     protected override void DisconnectCore()
     {
+        _files?.Disconnect();
         var b = _backend;
         _backend = null;
         b?.Dispose();

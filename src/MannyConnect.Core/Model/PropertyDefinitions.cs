@@ -46,6 +46,7 @@ public static class Props
     public const string CatDisplay = "Display";
     public const string CatConnection = "Connection";
     public const string CatProtocol = "Protocol";
+    public const string CatSsh = "SSH";
     public const string CatGateway = "RD Gateway";
     public const string CatAppearance = "Appearance";
     public const string CatRedirect = "Redirect";
@@ -53,10 +54,11 @@ public static class Props
     public const string CatMisc = "Miscellaneous";
 
     public static readonly string[] CategoryOrder =
-        { CatConnection, CatProtocol, CatDisplay, CatAppearance, CatRedirect, CatGateway, CatVnc, CatMisc };
+        { CatConnection, CatProtocol, CatSsh, CatDisplay, CatAppearance, CatRedirect, CatGateway, CatVnc, CatMisc };
 
     private static readonly ProtocolType[] Rdp = { ProtocolType.RDP };
     private static readonly ProtocolType[] Vnc = { ProtocolType.VNC };
+    private static readonly ProtocolType[] Ssh2 = { ProtocolType.SSH2 };
     private static readonly ProtocolType[] Putty =
         { ProtocolType.SSH1, ProtocolType.SSH2, ProtocolType.Telnet, ProtocolType.Rlogin, ProtocolType.RAW };
     private static readonly ProtocolType[] Web = { ProtocolType.HTTP, ProtocolType.HTTPS };
@@ -150,6 +152,20 @@ public static class Props
         new() { Key = "SoundQuality", Xml = "SoundQuality", Label = "Sound quality", Category = CatRedirect, Kind = PropertyKind.Choice, Default = "Dynamic",
                 Choices = C("Dynamic", "Dynamic", "Medium", "Medium", "High", "High"), Protocols = Rdp },
 
+        // ---- SSH (built-in client; MannyConnect additions)
+        new() { Key = "SSHPrivateKeyFile", Xml = "SSHPrivateKeyFile", Label = "Private key file", Category = CatSsh, Protocols = Ssh2,
+                Help = "A key to try first, such as ~/.ssh/work_ed25519. If it has a passphrase you're asked for it once. " +
+                       "Your SSH agent's keys and ~/.ssh/id_ed25519, id_ecdsa and id_rsa are tried as well." },
+        new() { Key = "SSHUseAgent", Xml = "SSHUseAgent", Label = "Use SSH agent", Category = CatSsh, Kind = PropertyKind.Bool, Default = "true", Protocols = Ssh2,
+                Help = "Log in with keys held by your SSH agent (ssh-agent, 1Password, Secretive, the Windows OpenSSH agent…)." },
+        new() { Key = "SSHJumpHost", Xml = "SSHJumpHost", Label = "Jump host", Category = CatSsh, Protocols = Ssh2,
+                Help = "Connect through another SSH server first, like ssh -J: [user@]host[:port]. Separate several with commas. " +
+                       "Jump hosts use your keys, or ask for their own password; this connection's password is never sent to them." },
+        new() { Key = "SSHPortForwards", Xml = "SSHPortForwards", Label = "Port forwarding", Category = CatSsh, Protocols = Ssh2,
+                Help = "Tunnels opened with the session, separated by spaces: L8080:intranet:80 (a port on this computer reaches intranet:80 " +
+                       "through the server), R9000:localhost:3000 (a port on the server reaches this computer), D1080 (a SOCKS proxy). " +
+                       "Ports listen on localhost only." },
+
         // ---- RD Gateway
         new() { Key = "RDGatewayUsageMethod", Xml = "RDGatewayUsageMethod", Label = "Use gateway", Category = CatGateway, Kind = PropertyKind.Choice, Default = "Never",
                 Choices = C("Never", "Never", "Always", "Always", "Detect", "Detect automatically"), Protocols = Rdp },
@@ -201,7 +217,7 @@ public static class Props
         "VNCColors", "VNCSmartSizeMode", "VNCViewOnly", "RDGatewayUsageMethod", "RDGatewayHostname",
         "RDGatewayUseConnectionCredentials", "RDGatewayUsername", "RDGatewayPassword", "RDGatewayDomain",
         // MannyConnect additions (after mRemoteNG's own attributes; mRemoteNG ignores them).
-        "DesktopScale",
+        "DesktopScale", "SSHPrivateKeyFile", "SSHUseAgent", "SSHJumpHost", "SSHPortForwards",
     };
 
     public static readonly string[] InheritOrder =
@@ -216,6 +232,6 @@ public static class Props
         "VNCProxyPassword", "VNCColors", "VNCSmartSizeMode", "VNCViewOnly", "RDGatewayUsageMethod", "RDGatewayHostname",
         "RDGatewayUseConnectionCredentials", "RDGatewayUsername", "RDGatewayPassword", "RDGatewayDomain",
         // MannyConnect additions (after mRemoteNG's own attributes; mRemoteNG ignores them).
-        "DesktopScale",
+        "DesktopScale", "SSHPrivateKeyFile", "SSHUseAgent", "SSHJumpHost", "SSHPortForwards",
     };
 }

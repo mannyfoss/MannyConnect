@@ -23,6 +23,18 @@ public static class ConnectionSafety
             throw new LaunchException($"The user name \"{user}\" isn't valid (it can't start with '-' or contain control characters).");
         if (node.Domain.Any(char.IsControl) || node.Domain.StartsWith('-'))
             throw new LaunchException("The domain isn't valid.");
+        if (node.Protocol == ProtocolType.SSH2)
+        {
+            try
+            {
+                Ssh.JumpHost.ParseList(node.Get("SSHJumpHost"));
+                Ssh.PortForward.ParseList(node.Get("SSHPortForwards"));
+            }
+            catch (FormatException ex)
+            {
+                throw new LaunchException(ex.Message);
+            }
+        }
     }
 
     /// <summary>Removes characters that would start a new line in a settings file.</summary>
