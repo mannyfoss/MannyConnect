@@ -8,53 +8,44 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MannyConnect.App.ViewModels;
-using Renci.SshNet;
-using Renci.SshNet.Sftp;
 
 namespace MannyConnect.App.Sessions;
 
-/// <summary>One row in the SFTP file list.</summary>
-public sealed class SftpEntry
+/// <summary>One row in the file list.</summary>
+public sealed class FileRow
 {
-    public SftpEntry(ISftpFile file, bool isDirectory)
-    {
-        Name = file.Name;
-        FullName = file.FullName;
-        IsDirectory = isDirectory;
-        IsLink = file.IsSymbolicLink;
-        Size = file.Length;
-        Modified = file.LastWriteTime;
-    }
+    public FileRow(RemoteEntry entry) => Entry = entry;
 
-    public string Name { get; }
-    public string FullName { get; }
-    public bool IsDirectory { get; }
-    public bool IsLink { get; }
-    public long Size { get; }
-    public DateTime Modified { get; }
+    public RemoteEntry Entry { get; }
+    public string Name => Entry.Name;
+    public string FullName => Entry.FullName;
+    public bool IsDirectory => Entry.IsDirectory;
+    public bool IsLink => Entry.IsLink;
 
-    public string SizeText => IsDirectory ? "" : SftpPanel.FormatSize(Size);
-    public string ModifiedText => Modified.ToString("yyyy-MM-dd HH:mm");
+    public string SizeText => IsDirectory ? "" : FilePanel.FormatSize(Entry.Size);
+    public string ModifiedText => Entry.Modified == default ? "" : Entry.Modified.ToString("yyyy-MM-dd HH:mm");
     public Geometry? Icon => Application.Current?.FindResource(IsDirectory ? "IconFolder" : "IconFile") as Geometry;
     public double IconOpacity => IsDirectory ? 0.9 : 0.6;
     public string Tip => IsLink ? $"{FullName} (link)" : FullName;
 }
 
 /// <summary>
-/// A file browser for an SSH tab: browses the server over SFTP (a separate channel on its own connection, through
-/// the same jump hosts) and copies files and folders both ways.
+/// A file browser for a server: beside an SSH terminal (SFTP), or as a whole tab (FTP, SMB). It copies files and
+/// folders both ways; the protocol is behind <see cref="IRemoteFiles"/>.
 /// </summary>
-public sealed class SftpPanel : Border
+public sealed class FilePanel : Border
 {
     private readonly MainViewModel _owner;
     private readonly string _connectionName;
-    private readonly Func<SshChain?> _chain;
+    private readonly Func<CancellationToken, IRemoteFiles> _open;
+    private readonly Func<object?> _sessionKey;
     private readonly SemaphoreSlim _busy = new(1, 1);
-    private readonly ObservableCollection<SftpEntry> _entries = new();
+    private readonly ObservableCollection<FileRow> _entries = new();
 
-    private SftpClient? _sftp;
-    private SshChain? _sftpChain; // the connection _sftp was opened through
+    private IRemoteFiles? _files;
+    private object? _filesKey; // the session _files was opened for
     private string _path = "";
+    private readonly string? _startFolder;
     private bool _showHidden;
     private CancellationTokenSource? _transfer;
 
@@ -64,14 +55,19 @@ public sealed class SftpPanel : Border
     private readonly ProgressBar _progress;
     private readonly Button _cancel;
 
-    internal SftpPanel(MainViewModel owner, string connectionName, Func<SshChain?> chain)
+    /// <param name="open">Connects (on a background thread); may ask the user for credentials.</param>
+    /// <param name="sessionKey">Changes when the underlying session is replaced (a reconnect), so the panel reconnects too.</param>
+    public FilePanel(MainViewModel owner, string connectionName, Func<CancellationToken, IRemoteFiles> open, Func<object?>? sessionKey = null,
+        string? startFolder = null, bool sideBySide = true)
     {
         _owner = owner;
         _connectionName = connectionName;
-        _chain = chain;
+        _open = open;
+        _sessionKey = sessionKey ?? (() => this);
+        _startFolder = startFolder;
 
         BorderBrush = new SolidColorBrush(Color.Parse("#30808080"));
-        BorderThickness = new Thickness(1, 0, 0, 0);
+        BorderThickness = sideBySide ? new Thickness(1, 0, 0, 0) : new Thickness(0);
 
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
 
@@ -99,16 +95,16 @@ public sealed class SftpPanel : Border
         {
             ItemsSource = _entries,
             SelectionMode = SelectionMode.Multiple,
-            ItemTemplate = new FuncDataTemplate<SftpEntry>((_, _) => Row(), supportsRecycling: true),
+            ItemTemplate = new FuncDataTemplate<FileRow>((_, _) => Row(), supportsRecycling: true),
             Background = Brushes.Transparent,
         };
         _list.DoubleTapped += (_, _) =>
         {
-            if (_list.SelectedItem is SftpEntry entry) _ = OpenAsync(entry);
+            if (_list.SelectedItem is FileRow entry) _ = OpenAsync(entry);
         };
         _list.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && _list.SelectedItem is SftpEntry entry) { e.Handled = true; _ = OpenAsync(entry); }
+            if (e.Key == Key.Enter && _list.SelectedItem is FileRow entry) { e.Handled = true; _ = OpenAsync(entry); }
             else if (e.Key == Key.Back) { e.Handled = true; _ = NavigateAsync(Parent(_path)); }
             else if (e.Key == Key.Delete) { e.Handled = true; _ = DeleteSelectedAsync(); }
             else if (e.Key == Key.F2) { e.Handled = true; _ = RenameSelectedAsync(); }
@@ -148,10 +144,10 @@ public sealed class SftpPanel : Border
     private static Control Row()
     {
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), Margin = new Thickness(0, 1) };
-        var icon = new PathIcon { Width = 14, Height = 14, Margin = new Thickness(0, 0, 8, 0), [!PathIcon.DataProperty] = new Avalonia.Data.Binding(nameof(SftpEntry.Icon)), [!OpacityProperty] = new Avalonia.Data.Binding(nameof(SftpEntry.IconOpacity)) };
-        var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, [!TextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(SftpEntry.Name)) };
-        var size = new TextBlock { FontSize = 11, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, [!TextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(SftpEntry.SizeText)) };
-        var date = new TextBlock { FontSize = 11, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, [!TextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(SftpEntry.ModifiedText)) };
+        var icon = new PathIcon { Width = 14, Height = 14, Margin = new Thickness(0, 0, 8, 0), [!PathIcon.DataProperty] = new Avalonia.Data.Binding(nameof(FileRow.Icon)), [!OpacityProperty] = new Avalonia.Data.Binding(nameof(FileRow.IconOpacity)) };
+        var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, [!TextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(FileRow.Name)) };
+        var size = new TextBlock { FontSize = 11, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, [!TextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(FileRow.SizeText)) };
+        var date = new TextBlock { FontSize = 11, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, [!TextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(FileRow.ModifiedText)) };
         Grid.SetColumn(name, 1);
         Grid.SetColumn(size, 2);
         Grid.SetColumn(date, 3);
@@ -159,7 +155,7 @@ public sealed class SftpPanel : Border
         g.Children.Add(name);
         g.Children.Add(size);
         g.Children.Add(date);
-        g.Bind(ToolTip.TipProperty, new Avalonia.Data.Binding(nameof(SftpEntry.Tip)));
+        g.Bind(ToolTip.TipProperty, new Avalonia.Data.Binding(nameof(FileRow.Tip)));
         return g;
     }
 
@@ -193,7 +189,7 @@ public sealed class SftpPanel : Border
             _ = NavigateAsync(_path);
         };
         var menu = new ContextMenu();
-        menu.Items.Add(Item("Open", () => { if (_list.SelectedItem is SftpEntry e) _ = OpenAsync(e); }));
+        menu.Items.Add(Item("Open", () => { if (_list.SelectedItem is FileRow e) _ = OpenAsync(e); }));
         menu.Items.Add(Item("Download…", () => _ = DownloadSelectedAsync()));
         menu.Items.Add(Item("Upload files…", () => _ = UploadPickedAsync()));
         menu.Items.Add(new Separator());
@@ -214,36 +210,47 @@ public sealed class SftpPanel : Border
         if (_entries.Count == 0 && _path.Length == 0) _ = NavigateAsync("");
     }
 
-    /// <summary>Called when the SSH session ends: the SFTP connection goes with it.</summary>
+    /// <summary>Called when the session ends: the file connection goes with it.</summary>
     public void Disconnect()
     {
         _transfer?.Cancel();
-        var s = _sftp;
-        _sftp = null;
-        _sftpChain = null;
-        if (s is null) return;
-        _ = Task.Run(() =>
-        {
-            try { s.Disconnect(); } catch (Exception) { }
-            s.Dispose();
-        });
+        var f = _files;
+        _files = null;
+        _filesKey = null;
+        if (f is null) return;
+        _ = Task.Run(() => { try { f.Dispose(); } catch (Exception) { } });
     }
 
-    /// <summary>The SFTP connection, opened (or reopened after a reconnect) as needed. Runs on a background thread.</summary>
-    private SftpClient Client(CancellationToken ct)
+    /// <summary>The file connection, opened (or reopened after a reconnect) as needed. Runs on a background thread.</summary>
+    private IRemoteFiles Client(CancellationToken ct)
     {
-        var chain = _chain() ?? throw new InvalidOperationException("The SSH session isn't connected.");
-        if (_sftp is { IsConnected: true } s && ReferenceEquals(_sftpChain, chain)) return s;
-        try { _sftp?.Dispose(); } catch (Exception) { }
-        _sftp = null;
-        var sftp = chain.OpenSftp(ct);
-        _sftp = sftp;
-        _sftpChain = chain;
-        return sftp;
+        var key = _sessionKey() ?? throw new InvalidOperationException("The session isn't connected.");
+        if (_files is { IsConnected: true } f && ReferenceEquals(_filesKey, key)) return f;
+        try { _files?.Dispose(); } catch (Exception) { }
+        _files = null;
+        var opened = _open(ct);
+        _files = opened;
+        _filesKey = key;
+        return opened;
+    }
+
+    /// <summary>Connects now and shows the start folder (for tabs that are only a file browser).</summary>
+    public async Task<bool> ConnectAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Run(() => Client(ct), ct);
+        }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ct);
+        }
+        await NavigateAsync(_startFolder ?? "");
+        return true;
     }
 
     /// <summary>Runs <paramref name="work"/> on a background thread, one operation at a time, reporting errors.</summary>
-    private async Task<bool> RunAsync(string what, Action<SftpClient, CancellationToken> work, CancellationToken ct = default)
+    private async Task<bool> RunAsync(string what, Action<IRemoteFiles, CancellationToken> work, CancellationToken ct = default)
     {
         if (!await _busy.WaitAsync(0))
         {
@@ -262,11 +269,12 @@ public sealed class SftpPanel : Border
         }
         catch (Exception ex)
         {
-            var msg = ex is Renci.SshNet.Common.SftpPermissionDeniedException ? "permission denied"
-                : ex is Renci.SshNet.Common.SftpPathNotFoundException ? "not found"
+            var msg = ex is Renci.SshNet.Common.SftpPermissionDeniedException or UnauthorizedAccessException ? "permission denied"
+                : ex is Renci.SshNet.Common.SftpPathNotFoundException or FileNotFoundException or DirectoryNotFoundException ? "not found"
+                : ex.InnerException is { } inner && ex.Message.Contains("See inner") ? inner.Message
                 : ex.Message;
             SetStatus($"{what}: {msg}");
-            _owner.AddLog("Error", $"\"{_connectionName}\" (SFTP): {what}: {msg}");
+            _owner.AddLog("Error", $"\"{_connectionName}\" ({_files?.Kind ?? "files"}): {what}: {msg}");
             return false;
         }
         finally
@@ -285,25 +293,15 @@ public sealed class SftpPanel : Border
 
     private async Task NavigateAsync(string path)
     {
-        List<SftpEntry>? items = null;
+        List<FileRow>? items = null;
         string? resolved = null;
-        var ok = await RunAsync("Open folder", (sftp, ct) =>
+        var ok = await RunAsync("Open folder", (files, ct) =>
         {
-            var target = path.Length == 0 ? sftp.WorkingDirectory : path;
-            var list = new List<SftpEntry>();
-            foreach (var f in sftp.ListDirectory(target))
-            {
-                ct.ThrowIfCancellationRequested();
-                if (f.Name is "." or "..") continue;
-                if (!_showHidden && f.Name.StartsWith('.')) continue;
-                var isDir = f.IsDirectory;
-                if (f.IsSymbolicLink)
-                {
-                    try { isDir = sftp.Get(f.FullName).IsDirectory; } catch (Exception) { }
-                }
-                list.Add(new SftpEntry(f, isDir));
-            }
-            items = list.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            var target = path.Length == 0 ? files.Home : path;
+            items = files.List(target, ct)
+                .Where(e => _showHidden || !e.Name.StartsWith('.'))
+                .OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(e => new FileRow(e)).ToList();
             resolved = target;
         });
         if (!ok || items is null || resolved is null) return;
@@ -314,18 +312,18 @@ public sealed class SftpPanel : Border
         SetStatus($"{items.Count(e => e.IsDirectory)} folders, {items.Count(e => !e.IsDirectory)} files");
     }
 
-    private async Task OpenAsync(SftpEntry entry)
+    private async Task OpenAsync(FileRow entry)
     {
         if (entry.IsDirectory) { await NavigateAsync(entry.FullName); return; }
         if (!SafeLocalName(entry.Name, out var name)) return;
         var target = await _owner.PickSaveAnyFileAsync("Download file", name);
         if (target is null) return;
-        await TransferAsync($"Download {entry.Name}", (sftp, progress, ct) => DownloadFile(sftp, entry.FullName, target, progress, ct));
+        await TransferAsync($"Download {entry.Name}", (files, progress, ct) => DownloadFile(files, entry.FullName, target, progress, ct));
     }
 
     // ------------------------------------------------------------------ transfers
 
-    private delegate void TransferWork(SftpClient sftp, Action<long> progress, CancellationToken ct);
+    private delegate void TransferWork(IRemoteFiles files, Action<long> progress, CancellationToken ct);
 
     /// <summary>Runs a transfer with a progress bar and a Cancel button.</summary>
     private async Task<bool> TransferAsync(string what, TransferWork work, long total = 0)
@@ -358,7 +356,7 @@ public sealed class SftpPanel : Border
             if (ok)
             {
                 SetStatus($"{what}: done ({FormatSize(done)}).");
-                _owner.AddLog("Info", $"\"{_connectionName}\" (SFTP): {what} ({FormatSize(done)}).");
+                _owner.AddLog("Info", $"\"{_connectionName}\" ({_files?.Kind ?? "files"}): {what} ({FormatSize(done)}).");
             }
             return ok;
         }
@@ -370,7 +368,7 @@ public sealed class SftpPanel : Border
         }
     }
 
-    private static void DownloadFile(SftpClient sftp, string remote, string local, Action<long> progress, CancellationToken ct)
+    private static void DownloadFile(IRemoteFiles files, string remote, string local, Action<long> progress, CancellationToken ct)
     {
         // Written to a .part file first, so a cancelled or failed download doesn't leave a truncated file behind.
         var part = local + ".part";
@@ -378,7 +376,7 @@ public sealed class SftpPanel : Border
         {
             using (var file = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
             using (var guarded = new CancellableStream(file, ct, progress))
-                sftp.DownloadFile(remote, guarded);
+                files.Download(remote, guarded, ct);
             File.Move(part, local, overwrite: true);
         }
         catch
@@ -388,18 +386,18 @@ public sealed class SftpPanel : Border
         }
     }
 
-    private static void UploadFile(SftpClient sftp, string local, string remote, Action<long> progress, CancellationToken ct)
+    private static void UploadFile(IRemoteFiles files, string local, string remote, Action<long> progress, CancellationToken ct)
     {
         try
         {
             using var file = new FileStream(local, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var guarded = new CancellableStream(file, ct, progress);
-            sftp.UploadFile(guarded, remote, canOverride: true);
+            files.Upload(guarded, remote, ct);
         }
-        catch (OperationCanceledException)
+        catch (Exception) when (ct.IsCancellationRequested)
         {
-            try { sftp.DeleteFile(remote); } catch (Exception) { }
-            throw;
+            try { files.DeleteFile(remote); } catch (Exception) { }
+            throw new OperationCanceledException(ct);
         }
     }
 
@@ -414,6 +412,7 @@ public sealed class SftpPanel : Border
     private async Task UploadAsync(IReadOnlyList<string> paths)
     {
         if (_owner.IsFileTransferBlocked() || _path.Length == 0) return;
+        if (_files is { } current && !current.CanWriteIn(_path)) { SetStatus("Open a share or folder first, then upload into it."); return; }
         var into = _path;
 
         // Work out everything to copy first, so the progress bar has a total and existing names can be checked once.
@@ -452,16 +451,16 @@ public sealed class SftpPanel : Border
         }
 
         var what = paths.Count == 1 ? $"Upload {topNames.First()}" : $"Upload {paths.Count} items";
-        await TransferAsync(what, (sftp, progress, ct) =>
+        await TransferAsync(what, (files, progress, ct) =>
         {
             foreach (var item in plan)
             {
                 ct.ThrowIfCancellationRequested();
                 if (item.IsDir)
                 {
-                    if (!sftp.Exists(item.Remote)) sftp.CreateDirectory(item.Remote);
+                    if (!files.Exists(item.Remote)) files.CreateDirectory(item.Remote);
                 }
-                else UploadFile(sftp, item.Local, item.Remote, progress, ct);
+                else UploadFile(files, item.Local, item.Remote, progress, ct);
             }
         }, total);
         await NavigateAsync(into);
@@ -470,36 +469,35 @@ public sealed class SftpPanel : Border
     private async Task DownloadSelectedAsync()
     {
         if (_owner.IsFileTransferBlocked()) return;
-        var selected = _list.SelectedItems?.OfType<SftpEntry>().ToList() ?? new List<SftpEntry>();
+        var selected = _list.SelectedItems?.OfType<FileRow>().ToList() ?? new List<FileRow>();
         if (selected.Count == 0) { SetStatus("Select files or folders to download."); return; }
         if (selected.Count == 1 && !selected[0].IsDirectory) { await OpenAsync(selected[0]); return; }
 
         var folder = await _owner.PickFolderAsync("Download to folder");
         if (folder is null) return;
         var what = selected.Count == 1 ? $"Download {selected[0].Name}" : $"Download {selected.Count} items";
-        await TransferAsync(what, (sftp, progress, ct) =>
+        await TransferAsync(what, (files, progress, ct) =>
         {
             foreach (var entry in selected)
             {
                 if (!SafeLocalName(entry.Name, out var name)) continue;
-                DownloadTree(sftp, entry.FullName, entry.IsDirectory, Path.Combine(folder, name), progress, ct, depth: 0);
+                DownloadTree(files, entry.FullName, entry.IsDirectory, Path.Combine(folder, name), progress, ct, depth: 0);
             }
         });
     }
 
-    private void DownloadTree(SftpClient sftp, string remote, bool isDir, string local, Action<long> progress, CancellationToken ct, int depth)
+    private void DownloadTree(IRemoteFiles files, string remote, bool isDir, string local, Action<long> progress, CancellationToken ct, int depth)
     {
         ct.ThrowIfCancellationRequested();
-        if (!isDir) { DownloadFile(sftp, remote, local, progress, ct); return; }
+        if (!isDir) { DownloadFile(files, remote, local, progress, ct); return; }
         if (depth > 32) throw new IOException($"{remote} is nested too deeply.");
         Directory.CreateDirectory(local);
-        foreach (var f in sftp.ListDirectory(remote))
+        foreach (var f in files.List(remote, ct))
         {
-            if (f.Name is "." or "..") continue;
             // A server could send names with path separators; never let one write outside the chosen folder.
             if (!SafeLocalName(f.Name, out var name, report: false)) { SetStatus($"Skipped \"{f.Name}\": not a valid file name here."); continue; }
-            if (f.IsSymbolicLink) continue; // links could loop or point outside the folder
-            DownloadTree(sftp, f.FullName, f.IsDirectory, Path.Combine(local, name), progress, ct, depth + 1);
+            if (f.IsLink) continue; // links could loop or point outside the folder
+            DownloadTree(files, f.FullName, f.IsDirectory, Path.Combine(local, name), progress, ct, depth + 1);
         }
     }
 
@@ -511,56 +509,55 @@ public sealed class SftpPanel : Border
         var name = await _owner.PromptTextAsync("New folder", $"Name of the new folder in {_path}:");
         if (string.IsNullOrWhiteSpace(name)) return;
         if (name.Contains('/')) { SetStatus("A folder name can't contain /."); return; }
-        if (await RunAsync("New folder", (sftp, _) => sftp.CreateDirectory(Join(_path, name.Trim()))))
+        if (await RunAsync("New folder", (files, _) => files.CreateDirectory(Join(_path, name.Trim()))))
             await NavigateAsync(_path);
     }
 
     private async Task RenameSelectedAsync()
     {
-        if (_list.SelectedItem is not SftpEntry entry) return;
+        if (_list.SelectedItem is not FileRow entry) return;
         var name = await _owner.PromptTextAsync("Rename", $"New name for {entry.Name}:", entry.Name);
         if (string.IsNullOrWhiteSpace(name) || name == entry.Name) return;
         if (name.Contains('/')) { SetStatus("A name can't contain /."); return; }
-        if (await RunAsync("Rename", (sftp, _) => sftp.RenameFile(entry.FullName, Join(Parent(entry.FullName), name.Trim()))))
+        if (await RunAsync("Rename", (files, _) => files.Rename(entry.FullName, Join(Parent(entry.FullName), name.Trim()))))
             await NavigateAsync(_path);
     }
 
     private async Task DeleteSelectedAsync()
     {
-        var selected = _list.SelectedItems?.OfType<SftpEntry>().ToList() ?? new List<SftpEntry>();
+        var selected = _list.SelectedItems?.OfType<FileRow>().ToList() ?? new List<FileRow>();
         if (selected.Count == 0) return;
         var folders = selected.Count(e => e.IsDirectory && !e.IsLink);
         var what = selected.Count == 1 ? $"\"{selected[0].Name}\"" : $"{selected.Count} items";
         var message = $"Delete {what} from {_connectionName}?" +
                       (folders > 0 ? " Folders are deleted with everything in them." : "") + " This can't be undone.";
         if (await _owner.ConfirmAsync("Delete on the server", message, "Delete", "Cancel") != true) return;
-        if (await RunAsync("Delete", (sftp, ct) =>
+        if (await RunAsync("Delete", (files, ct) =>
             {
-                foreach (var e in selected) DeleteTree(sftp, e.FullName, e.IsDirectory && !e.IsLink, ct, 0);
+                foreach (var e in selected) DeleteTree(files, e.FullName, e.IsDirectory && !e.IsLink, ct, 0);
             }))
         {
-            _owner.AddLog("Info", $"\"{_connectionName}\" (SFTP): deleted {string.Join(", ", selected.Select(e => e.FullName))}.");
+            _owner.AddLog("Info", $"\"{_connectionName}\" ({_files?.Kind ?? "files"}): deleted {string.Join(", ", selected.Select(e => e.FullName))}.");
             await NavigateAsync(_path);
         }
     }
 
-    private static void DeleteTree(SftpClient sftp, string path, bool isDir, CancellationToken ct, int depth)
+    private static void DeleteTree(IRemoteFiles files, string path, bool isDir, CancellationToken ct, int depth)
     {
         ct.ThrowIfCancellationRequested();
-        if (!isDir) { sftp.DeleteFile(path); return; }
+        if (!isDir) { files.DeleteFile(path); return; }
         if (depth > 32) throw new IOException($"{path} is nested too deeply.");
-        foreach (var f in sftp.ListDirectory(path))
+        foreach (var f in files.List(path, ct))
         {
-            if (f.Name is "." or "..") continue;
             // A link to a folder is removed itself; what it points to is left alone.
-            DeleteTree(sftp, f.FullName, f.IsDirectory && !f.IsSymbolicLink, ct, depth + 1);
+            DeleteTree(files, f.FullName, f.IsDirectory && !f.IsLink, ct, depth + 1);
         }
-        sftp.DeleteDirectory(path);
+        files.DeleteDirectory(path);
     }
 
     private async Task CopyPathAsync()
     {
-        var text = _list.SelectedItem is SftpEntry e ? e.FullName : _path;
+        var text = _list.SelectedItem is FileRow e ? e.FullName : _path;
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clipboard, text);
     }

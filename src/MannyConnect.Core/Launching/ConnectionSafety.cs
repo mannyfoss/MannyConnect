@@ -23,7 +23,7 @@ public static class ConnectionSafety
             throw new LaunchException($"The user name \"{user}\" isn't valid (it can't start with '-' or contain control characters).");
         if (node.Domain.Any(char.IsControl) || node.Domain.StartsWith('-'))
             throw new LaunchException("The domain isn't valid.");
-        if (node.Protocol == ProtocolType.SSH2)
+        if (node.Protocol is ProtocolType.SSH2 or ProtocolType.PowerShell)
         {
             try
             {

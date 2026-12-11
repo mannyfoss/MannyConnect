@@ -34,7 +34,7 @@ public sealed class Policy
     /// <summary>SSH tunnels (L, R and D port forwards) aren't opened.</summary>
     public bool DisablePortForwarding { get; init; }
 
-    /// <summary>The SFTP file browser in SSH tabs is turned off.</summary>
+    /// <summary>File transfer is turned off: the SFTP browser in SSH tabs, FTP connections and opening SMB shares.</summary>
     public bool DisableFileTransfer { get; init; }
 
     /// <summary>Where the policy came from, for display; null when no policy is set.</summary>
@@ -138,7 +138,7 @@ public sealed class Policy
         if (ForcePasteWarning) parts.Add("multi-line paste warning is always on");
         if (DisableUpdateCheck) parts.Add("update checks are off");
         if (DisablePortForwarding) parts.Add("SSH port forwarding is off");
-        if (DisableFileTransfer) parts.Add("SFTP file transfer is off");
+        if (DisableFileTransfer) parts.Add("file transfer (SFTP, FTP, SMB) is off");
         return parts.Count == 0 ? "no restrictions" : string.Join("; ", parts);
     }
 }

@@ -38,7 +38,7 @@ public sealed class Launcher
         var session = protocol switch
         {
             ProtocolType.RDP => LaunchRdp(node),
-            ProtocolType.SSH1 or ProtocolType.SSH2 or ProtocolType.Telnet or ProtocolType.Rlogin or ProtocolType.RAW
+            ProtocolType.SSH1 or ProtocolType.SSH2 or ProtocolType.Telnet or ProtocolType.Rlogin or ProtocolType.RAW or ProtocolType.PowerShell
                 => LaunchTerminal(node),
             ProtocolType.VNC => LaunchVnc(node),
             ProtocolType.HTTP or ProtocolType.HTTPS => LaunchWeb(node),
@@ -425,7 +425,8 @@ public sealed class Launcher
         if (OperatingSystem.IsWindows())
         {
             var putty = FindPutty();
-            if (putty is not null && (_settings.PreferPutty || node.Protocol is not (ProtocolType.SSH2 or ProtocolType.SSH1)))
+            if (putty is not null && node.Protocol != ProtocolType.PowerShell &&
+                (_settings.PreferPutty || node.Protocol is not (ProtocolType.SSH2 or ProtocolType.SSH1)))
                 return LaunchPutty(node, putty);
         }
 
@@ -536,6 +537,8 @@ public sealed class Launcher
         {
             ProtocolType.SSH1 => BuildSsh(host, port, user, null),
             ProtocolType.SSH2 => BuildSsh(host, port, user, node),
+            ProtocolType.PowerShell when node.Get("PowerShellTransport") == "WinRM" => BuildWinRm(node),
+            ProtocolType.PowerShell => BuildPowerShellOverSsh(node, host, port, user),
             ProtocolType.Telnet => new List<string> { "telnet", host, port },
             ProtocolType.Rlogin => string.IsNullOrEmpty(user)
                 ? new List<string> { "rlogin", host }
@@ -543,6 +546,22 @@ public sealed class Launcher
             ProtocolType.RAW => new List<string> { OperatingSystem.IsWindows() ? "telnet" : "nc", host, port },
             _ => throw new LaunchException("Not a terminal protocol."),
         };
+
+        static List<string> BuildWinRm(ConnectionNode node)
+        {
+            var exe = PowerShellRemoting.FindLocal() ?? throw new LaunchException(PowerShellRemoting.MissingPwshMessage);
+            var cmd = new List<string> { exe };
+            cmd.AddRange(PowerShellRemoting.Arguments(node));
+            return cmd;
+        }
+
+        static List<string> BuildPowerShellOverSsh(ConnectionNode node, string host, string port, string user)
+        {
+            var cmd = BuildSsh(host, port, user, node);
+            cmd.Insert(1, "-t"); // a terminal for the remote PowerShell
+            cmd.Add(node.Get("PowerShellEdition") == "pwsh" ? "pwsh -NoLogo" : "powershell.exe -NoLogo");
+            return cmd;
+        }
 
         static List<string> BuildSsh(string host, string port, string user, ConnectionNode? ssh2)
         {

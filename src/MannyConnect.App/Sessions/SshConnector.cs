@@ -15,7 +15,8 @@ public sealed record SshOptions(
     bool UseAgent = true,
     string? JumpHosts = null,
     string? PortForwards = null,
-    bool AllowPortForwarding = true)
+    bool AllowPortForwarding = true,
+    string? RemoteCommand = null)
 {
     /// <summary>Writes a line to the Log tab: (level, message). Called on any thread.</summary>
     public Action<string, string> Log { get; init; } = (_, _) => { };

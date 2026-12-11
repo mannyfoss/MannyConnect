@@ -82,18 +82,48 @@ public sealed class SshBackend : ITerminalBackend
         _chain = chain;
         var client = chain.Client;
         client.ErrorOccurred += (_, e) => RaiseClosed(e.Exception.Message);
+        uint c = (uint)Math.Max(cols, 20), r = (uint)Math.Max(rows, 5);
+
+        if (!string.IsNullOrWhiteSpace(_options.RemoteCommand))
+        {
+            // A program such as PowerShell, run with a terminal instead of the login shell.
+            var command = SshCommandChannel.TryOpen(client, _options.RemoteCommand, "xterm-256color", c, r);
+            if (command is not null)
+            {
+                _command = command;
+                command.DataReceived += data => DataReceived?.Invoke(data);
+                command.Closed += () => RaiseClosed(null);
+                chain.StartForwards();
+                return;
+            }
+            _options.Log("Info", "Starting the program from the login shell (this SSH library version can't run it directly).");
+        }
+
         var modes = new Dictionary<TerminalModes, uint>();
-        _stream = client.CreateShellStream("xterm-256color", (uint)Math.Max(cols, 20), (uint)Math.Max(rows, 5), 0, 0, 1 << 16, modes);
+        _stream = client.CreateShellStream("xterm-256color", c, r, 0, 0, 1 << 16, modes);
         _stream.DataReceived += (_, e) => DataReceived?.Invoke(e.Data);
         _stream.Closed += (_, _) => RaiseClosed(null);
+        if (!string.IsNullOrWhiteSpace(_options.RemoteCommand))
+        {
+            _stream.Write(_options.RemoteCommand + "\r");
+            _stream.Flush();
+        }
         chain.StartForwards();
     }
+
+    private SshCommandChannel? _command;
 
     /// <summary>Upper bound on each SSH handshake step, longer than common server login grace times.</summary>
     internal static readonly TimeSpan LoginTimeout = TimeSpan.FromMinutes(3);
 
     public void Send(ReadOnlySpan<byte> data)
     {
+        if (_command is { } command)
+        {
+            try { command.Send(data); }
+            catch (Exception ex) { RaiseClosed(ex.Message); }
+            return;
+        }
         var s = _stream;
         if (s is null) return;
         try
@@ -109,7 +139,11 @@ public sealed class SshBackend : ITerminalBackend
 
     public void Resize(int cols, int rows)
     {
-        try { _stream?.ChangeWindowSize((uint)cols, (uint)rows, 0, 0); }
+        try
+        {
+            _command?.Resize((uint)cols, (uint)rows);
+            _stream?.ChangeWindowSize((uint)cols, (uint)rows, 0, 0);
+        }
         catch (Exception) { }
     }
 
@@ -122,6 +156,7 @@ public sealed class SshBackend : ITerminalBackend
     {
         _closed = 1;
         try { _stream?.Dispose(); } catch (Exception) { }
+        _command?.Dispose();
         _chain?.Dispose();
     }
 }

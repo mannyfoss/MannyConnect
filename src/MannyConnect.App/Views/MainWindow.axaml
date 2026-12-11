@@ -96,6 +96,11 @@
             <MenuItem Header="E_xit" Click="OnExitClick" />
           </MenuItem>
           <MenuItem Header="_Edit">
+            <MenuItem Header="_Copy" Command="{Binding CopyFromTerminalCommand}" InputGesture="Ctrl+Shift+C"
+                      ToolTip.Tip="Copy the text selected in the terminal" />
+            <MenuItem Header="_Paste" Command="{Binding PasteToTerminalCommand}" InputGesture="Ctrl+Shift+V"
+                      ToolTip.Tip="Paste into the terminal" />
+            <Separator />
             <MenuItem Header="New _connection" Command="{Binding NewConnectionCommand}" InputGesture="Ctrl+N" />
             <MenuItem Header="New _folder" Command="{Binding NewFolderCommand}" InputGesture="Ctrl+Shift+N" />
             <Separator />
@@ -242,6 +247,10 @@
                 <MenuItem Header="Copy user name" Command="{Binding CopyUsernameCommand}" />
                 <MenuItem Header="Copy password" Command="{Binding CopyPasswordCommand}" />
                 <MenuItem Header="Wake on LAN" Command="{Binding WakeOnLanCommand}" />
+                <MenuItem Header="Open file share" Command="{Binding OpenFileShareCommand}"
+                          ToolTip.Tip="Open this computer's Windows (SMB) shares in your file manager">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconFolder}" Width="12" Height="12" /></MenuItem.Icon>
+                </MenuItem>
                 <Separator />
                 <MenuItem Header="New connection" Command="{Binding NewConnectionCommand}" InputGesture="Ctrl+N" />
                 <MenuItem Header="New folder" Command="{Binding NewFolderCommand}" InputGesture="Ctrl+Shift+N" />

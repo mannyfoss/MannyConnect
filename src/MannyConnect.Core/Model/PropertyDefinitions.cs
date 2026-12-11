@@ -47,6 +47,8 @@ public static class Props
     public const string CatConnection = "Connection";
     public const string CatProtocol = "Protocol";
     public const string CatSsh = "SSH";
+    public const string CatPowerShell = "PowerShell";
+    public const string CatFiles = "File transfer";
     public const string CatGateway = "RD Gateway";
     public const string CatAppearance = "Appearance";
     public const string CatRedirect = "Redirect";
@@ -54,11 +56,15 @@ public static class Props
     public const string CatMisc = "Miscellaneous";
 
     public static readonly string[] CategoryOrder =
-        { CatConnection, CatProtocol, CatSsh, CatDisplay, CatAppearance, CatRedirect, CatGateway, CatVnc, CatMisc };
+        { CatConnection, CatProtocol, CatPowerShell, CatFiles, CatSsh, CatDisplay, CatAppearance, CatRedirect, CatGateway, CatVnc, CatMisc };
 
     private static readonly ProtocolType[] Rdp = { ProtocolType.RDP };
     private static readonly ProtocolType[] Vnc = { ProtocolType.VNC };
-    private static readonly ProtocolType[] Ssh2 = { ProtocolType.SSH2 };
+    /// <summary>Connections that use the built-in SSH client (PowerShell when its transport is SSH).</summary>
+    private static readonly ProtocolType[] Ssh2 = { ProtocolType.SSH2, ProtocolType.PowerShell };
+    private static readonly ProtocolType[] PowerShellOnly = { ProtocolType.PowerShell };
+    private static readonly ProtocolType[] FtpOnly = { ProtocolType.FTP };
+    private static readonly ProtocolType[] SmbOnly = { ProtocolType.SMB };
     private static readonly ProtocolType[] Putty =
         { ProtocolType.SSH1, ProtocolType.SSH2, ProtocolType.Telnet, ProtocolType.Rlogin, ProtocolType.RAW };
     private static readonly ProtocolType[] Web = { ProtocolType.HTTP, ProtocolType.HTTPS };
@@ -66,6 +72,7 @@ public static class Props
     {
         ProtocolType.RDP, ProtocolType.VNC, ProtocolType.SSH1, ProtocolType.SSH2, ProtocolType.Telnet,
         ProtocolType.Rlogin, ProtocolType.RAW, ProtocolType.ICA, ProtocolType.IntApp,
+        ProtocolType.PowerShell, ProtocolType.FTP, ProtocolType.SMB,
     };
 
     private static Choice[] C(params string[] pairs)
@@ -94,14 +101,14 @@ public static class Props
                 Help = "Server name or IP address. For HTTP(S) this can include a path." },
         new() { Key = "Username", Xml = "Username", Label = "User name", Category = CatConnection, Protocols = NotWeb },
         new() { Key = "Password", Xml = "Password", Label = "Password", Category = CatConnection, Kind = PropertyKind.Password, Protocols = NotWeb },
-        new() { Key = "Domain", Xml = "Domain", Label = "Domain", Category = CatConnection, Protocols = new[] { ProtocolType.RDP, ProtocolType.ICA, ProtocolType.IntApp } },
+        new() { Key = "Domain", Xml = "Domain", Label = "Domain", Category = CatConnection, Protocols = new[] { ProtocolType.RDP, ProtocolType.ICA, ProtocolType.IntApp, ProtocolType.PowerShell, ProtocolType.SMB } },
 
         // ---- Protocol
         new() { Key = "Protocol", Xml = "Protocol", Label = "Protocol", Category = CatProtocol, Kind = PropertyKind.Choice, Default = "RDP", Choices = ProtocolChoices },
         new() { Key = "ExtApp", Xml = "ExtApp", Label = "External tool", Category = CatProtocol, Protocols = new[] { ProtocolType.IntApp },
                 Help = "Name of an external tool (Tools → External tools) to run for this connection." },
         new() { Key = "Port", Xml = "Port", Label = "Port", Category = CatProtocol, Kind = PropertyKind.Integer, Default = "",
-                Protocols = new[] { ProtocolType.RDP, ProtocolType.VNC, ProtocolType.SSH1, ProtocolType.SSH2, ProtocolType.Telnet, ProtocolType.Rlogin, ProtocolType.RAW, ProtocolType.HTTP, ProtocolType.HTTPS, ProtocolType.IntApp } },
+                Protocols = new[] { ProtocolType.RDP, ProtocolType.VNC, ProtocolType.SSH1, ProtocolType.SSH2, ProtocolType.Telnet, ProtocolType.Rlogin, ProtocolType.RAW, ProtocolType.HTTP, ProtocolType.HTTPS, ProtocolType.IntApp, ProtocolType.PowerShell, ProtocolType.FTP, ProtocolType.SMB } },
         new() { Key = "PuttySession", Xml = "PuttySession", Label = "PuTTY session", Category = CatProtocol, Default = "Default Settings", Protocols = Putty,
                 Help = "Saved PuTTY session to load (Windows, when PuTTY is used)." },
         new() { Key = "UseConsoleSession", Xml = "ConnectToConsole", Label = "Connect to console / admin session", Category = CatProtocol, Kind = PropertyKind.Bool, Default = "false", Protocols = Rdp },
@@ -151,6 +158,27 @@ public static class Props
                 Choices = C("BringToThisComputer", "Bring to this computer", "LeaveAtRemoteComputer", "Leave at remote computer", "DoNotPlay", "Do not play"), Protocols = Rdp },
         new() { Key = "SoundQuality", Xml = "SoundQuality", Label = "Sound quality", Category = CatRedirect, Kind = PropertyKind.Choice, Default = "Dynamic",
                 Choices = C("Dynamic", "Dynamic", "Medium", "Medium", "High", "High"), Protocols = Rdp },
+
+        // ---- PowerShell
+        new() { Key = "PowerShellTransport", Xml = "PowerShellTransport", Label = "Connect using", Category = CatPowerShell, Kind = PropertyKind.Choice, Default = "SSH",
+                Choices = C("SSH", "SSH (works everywhere)", "WinRM", "WinRM (Enter-PSSession)"), Protocols = PowerShellOnly,
+                Help = "SSH needs the OpenSSH server on the computer (built into Windows 10/11 and Server 2019+) and nothing extra here. " +
+                       "WinRM uses Windows remoting: built in on Windows; on macOS and Linux it needs PowerShell 7 (pwsh) installed." },
+        new() { Key = "PowerShellEdition", Xml = "PowerShellEdition", Label = "PowerShell to start", Category = CatPowerShell, Kind = PropertyKind.Choice, Default = "powershell",
+                Choices = C("powershell", "Windows PowerShell (powershell.exe)", "pwsh", "PowerShell 7 (pwsh)"), Protocols = PowerShellOnly,
+                Help = "Over SSH: which PowerShell to run on the server. Use PowerShell 7 for Linux and macOS servers." },
+        new() { Key = "WinRMUseSsl", Xml = "WinRMUseSsl", Label = "WinRM over HTTPS", Category = CatPowerShell, Kind = PropertyKind.Bool, Default = "false", Protocols = PowerShellOnly,
+                Help = "Use port 5986 with TLS instead of 5985. With the port left at 22, the WinRM default port is used." },
+
+        // ---- File transfer
+        new() { Key = "FtpEncryption", Xml = "FtpEncryption", Label = "Encryption", Category = CatFiles, Kind = PropertyKind.Choice, Default = "Explicit",
+                Choices = C("Explicit", "FTPS: explicit TLS (recommended)", "Implicit", "FTPS: implicit TLS (port 990)", "None", "None: plain FTP (not encrypted)"), Protocols = FtpOnly },
+        new() { Key = "FtpPassive", Xml = "FtpPassive", Label = "Passive mode", Category = CatFiles, Kind = PropertyKind.Bool, Default = "true", Protocols = FtpOnly,
+                Help = "Passive mode works through firewalls and NAT; turn it off only for servers that need active mode." },
+        new() { Key = "SmbShare", Xml = "SmbShare", Label = "Share", Category = CatFiles, Protocols = new[] { ProtocolType.SMB },
+                Help = "The share to open, such as Data or C$. Leave empty to list the computer's shares." },
+        new() { Key = "RemotePath", Xml = "RemotePath", Label = "Start folder", Category = CatFiles, Protocols = new[] { ProtocolType.FTP, ProtocolType.SMB },
+                Help = "Folder to show first, such as /pub or Reports/2026." },
 
         // ---- SSH (built-in client; MannyConnect additions)
         new() { Key = "SSHPrivateKeyFile", Xml = "SSHPrivateKeyFile", Label = "Private key file", Category = CatSsh, Protocols = Ssh2,
@@ -218,6 +246,7 @@ public static class Props
         "RDGatewayUseConnectionCredentials", "RDGatewayUsername", "RDGatewayPassword", "RDGatewayDomain",
         // MannyConnect additions (after mRemoteNG's own attributes; mRemoteNG ignores them).
         "DesktopScale", "SSHPrivateKeyFile", "SSHUseAgent", "SSHJumpHost", "SSHPortForwards",
+        "PowerShellTransport", "PowerShellEdition", "WinRMUseSsl", "FtpEncryption", "FtpPassive", "SmbShare", "RemotePath",
     };
 
     public static readonly string[] InheritOrder =
@@ -233,5 +262,6 @@ public static class Props
         "RDGatewayUseConnectionCredentials", "RDGatewayUsername", "RDGatewayPassword", "RDGatewayDomain",
         // MannyConnect additions (after mRemoteNG's own attributes; mRemoteNG ignores them).
         "DesktopScale", "SSHPrivateKeyFile", "SSHUseAgent", "SSHJumpHost", "SSHPortForwards",
+        "PowerShellTransport", "PowerShellEdition", "WinRMUseSsl", "FtpEncryption", "FtpPassive", "SmbShare", "RemotePath",
     };
 }
