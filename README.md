@@ -6,13 +6,42 @@ A modern, cross-platform remote connections manager in the spirit of **mRemoteNG
 **.NET 10 + Avalonia 12** instead of WinForms. It runs on Windows, macOS and Linux, opens your existing
 mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sessions in tabs.
 
-![SSH in a tab](docs/screenshot-ssh-tab.png)
-![RDP in a tab (Linux, FreeRDP)](docs/screenshot-rdp-tab.png)
-![A switch's admin page in a web tab, with a certificate the user chose to trust](docs/screenshot-web-tab.png)
+![The main window: the connection tree on the left, the selected connection's properties on the right](docs/screenshot-light.png)
+
+| | |
+|---|---|
+| ![An RDP tab showing a Windows Server sign-in screen](docs/screenshot-rdp-tab.png) | ![A web tab asking whether to trust a self-signed certificate, in the dark theme](docs/screenshot-web-certificate.png) |
+| RDP in a tab, sized to fit | Web consoles, with self-signed certificates checked by fingerprint (dark theme) |
+| ![An SSH tab asking the user to verify the server's host key](docs/screenshot-ssh-tab.png) | |
+| SSH in a tab: a new server's host key is checked before connecting | |
+
+*Screenshots: MannyConnect 0.7.0 on Windows 11.*
+
+## Using it
+
+1. **Open your connections.** The first time, MannyConnect starts with an empty file and a welcome page offering
+   *New connection*, *New folder*, *Open a connections file…* and *Import…*. On a Windows PC that has mRemoteNG,
+   *File → Open my mRemoteNG connections* opens its `confCons.xml` directly. The file you used last opens next
+   time.
+2. **Find a connection** in the tree on the left. Folders show their contents with a protocol badge (RDP, SSH,
+   WEB…) on each entry. Type in the search box (Ctrl+F) to filter the tree, and use *View → Connection tree* to
+   choose *Compact* (the default), *Detailed* or *Names only*.
+3. **Connect** by double-clicking, pressing Enter, or clicking *Connect*. Each session opens in a tab beside the
+   *Connections* tab, and a green dot in the tree marks open sessions. To connect to somewhere that isn't in your
+   file, type `user@host:port` in *Quick connect* at the top right.
+4. **Edit** the selected connection in *Properties*. Changes save automatically. The link icon next to a property
+   makes it inherit the value from the parent folder, so a folder can set the user name, domain or password once
+   for everything in it. *Show all properties* reveals the less common ones.
+5. **Keep track** with the *Sessions* tab (what's open) and the *Log* tab (what happened, including why a
+   connection failed). A session that drops keeps its tab and offers *Reconnect*.
+
+Right-click a connection for *Connect*, *Duplicate*, *Copy host name / user name / password*, *Wake on LAN* and
+your external tools; right-click a folder to connect to everything in it.
 
 ## Running it
 
-**Windows, no install (portable):** run `MannyConnect.exe` (self-contained, no .NET install needed). The first
+**Windows, no install (portable):** run `MannyConnect-<version>-portable.exe`, or `-portable-arm64.exe` on
+Windows on Arm (self-contained, no .NET install needed). The first
 time each Windows user starts it, it shows the license (GPL v2) to review; that it was shown is remembered in
 `%APPDATA%\MannyConnect\license-notice.json` with the rest of that user's MannyConnect settings. A copy installed by
 the MSI doesn't show it again. On every platform, **Help › View License** shows the license any time.
@@ -22,6 +51,12 @@ Double-click it for a step-by-step setup wizard: welcome, the license, destinati
 for GPL software the license is there to review, not to accept. Install silently with
 `msiexec /i MannyConnect-0.7.0-x64.msi /qn` (no wizard). Build it with
 `installer/build-msi.sh` (wixl and msibuild from msitools).
+
+Installing a newer MSI upgrades the one already there, in the same folder, and keeps your connections and
+settings; the wizard says so before it starts. Installing an older version over a newer one is refused. If an
+upgrade to 0.6.1 left MannyConnect missing from Program Files, install 0.6.2 or later over it, or clean up first
+with `installer/Uninstall-OldMannyConnect.ps1` (run it in PowerShell as administrator; it keeps your connection
+files and settings).
 
 **Upgrading from NextRemote 0.2:** MannyConnect is the same app under a new name. The MSI replaces the
 old install, and your settings, trusted host keys and connection files are copied across on first run.
@@ -39,7 +74,13 @@ codesign --force --deep -s - /Applications/MannyConnect.app
 The first removes the "downloaded from the internet" flag; the second signs the app on your own Mac
 (`codesign` is built into macOS). Then open MannyConnect normally. Repeat after installing a new version.
 
-**Linux, no install:** run `publish/linux-x64/MannyConnect` (self-contained).
+The first time you connect to something on your local network, macOS asks whether MannyConnect may find and
+connect to devices on it. Choose **Allow**. If you chose *Don't Allow*, connections to local addresses fail
+with a message saying so; turn it on in **System Settings → Privacy & Security → Local Network** and click
+*Reconnect*.
+
+**Linux, no install:** download `MannyConnect-<version>-linux-x64.tar.gz` (or `-linux-arm64.tar.gz`), unpack it
+and run `./MannyConnect` in the unpacked folder. It's self-contained.
 
 **From source** (any OS, needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)):
 
@@ -134,9 +175,11 @@ resolution is used as is and scaled to fit. *Display scaling → Match this scre
 ```
 src/MannyConnect.Core      UI-free library: model, inheritance, confCons.xml serializer, crypto, launchers, settings
 src/MannyConnect.App       Avalonia desktop app (MVVM with CommunityToolkit.Mvvm)
-  Sessions/              Tab hosts, SSH/Telnet backends, VNC view
+  Sessions/              Tab hosts, SSH/Telnet backends, VNC view, built-in RDP tab
+native/                  mannyconnect-rdp, the FreeRDP-based RDP client for macOS and Linux (C), and its build
 tests/MannyConnect.Tests   xUnit tests: mRemoteNG 1.76's own confCons fixture files, security and policy tests
-installer/               MSI definition (WiX), build-msi.sh, Group Policy templates
+installer/               MSI (WiX) with its setup wizard, macOS app and Linux tar builds, Group Policy templates
+docs/testing/            Manual test plan and test report template
 ```
 
 The connection properties are defined once in `Core/Model/PropertyDefinitions.cs`. The property editor,
