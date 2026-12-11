@@ -1,6 +1,6 @@
 # MannyConnect: security and privacy statement
 
-*Version 0.6.2, December 2026. Prepared to support a software risk assessment, for example a request to the
+*Version 0.7.0, December 2026. Prepared to support a software risk assessment, for example a request to the
 Department of Education Victoria's IT Security Team under the "ICT Software in Schools – Risk Assessment"
 policy, which uses Safer Technologies 4 Schools (ST4S) reports.*
 
@@ -89,11 +89,12 @@ off in Settings, and administrators can turn it off for everyone with the *Don't
   * PuTTY: passed with `-pwfile` (PuTTY 0.77+) via a temporary file only the user can read, deleted after
     15 seconds. With PuTTY older than 0.77, `-pw` is used and the password is visible in the process list, so
     update PuTTY.
-  * FreeRDP 3: all arguments, including passwords, go through a private environment variable
-    (`/args-from:env:`). FreeRDP 2: the password goes on standard input. With FreeRDP 2 only, an RD Gateway
-    password still appears on the command line.
-  * Built-in RDP client (macOS, Linux): the same private environment variable, which the helper clears as soon as
-    it has read it. The remote screen is exchanged through a file in a folder only the user can open
+  * FreeRDP 3: all arguments, including passwords, go on standard input (`/args-from:stdin`), so they're neither
+    on the command line nor in the environment, where other processes of the same user could read them
+    (`ps -E`, `/proc/<pid>/environ`). FreeRDP 2: the password goes on standard input. With FreeRDP 2 only, an RD
+    Gateway password still appears on the command line.
+  * Built-in RDP client (macOS, Linux): all arguments, including the password, go on standard input too
+    (`--args-on-stdin`); the helper wipes its copy once FreeRDP has parsed them. The remote screen is exchanged through a file in a folder only the user can open
     (`/dev/shm` on Linux, the per-user temporary folder on macOS), deleted as soon as it's mapped; MannyConnect
     only accepts screen files from that session's folder. Clipboard text is exchanged only while the session is
     open: remote copies go to the local clipboard, and local text is offered to the server when the RDP tab gets
@@ -115,7 +116,7 @@ launching, cryptography, parsing and dependencies. Findings were fixed and cover
 | 1 | A web connection whose address was `file://`, `ms-settings:` or another URI scheme could launch arbitrary programs or handlers when opened | High | Only `http` and `https` URLs can be opened |
 | 2 | A host or user name starting with `-` (e.g. `-oProxyCommand=…`) could be read as a command-line option by `ssh`, PuTTY or `telnet` | High | Host and user names are validated (no leading `-`, spaces, quotes or control characters), and `ssh` gets `--` before the destination |
 | 3 | Line breaks in connection values could add settings to generated `.rdp` / `.ica` files (e.g. `alternate shell`, drive redirection) | Medium | Line breaks are stripped from every value written to those files |
-| 4 | Passwords were visible in the process list (`cmdkey /pass:`, PuTTY `-pw`, FreeRDP `/p:`) | Medium | Credential Manager API, `-pwfile`, and environment or stdin hand-off (§4) |
+| 4 | Passwords were visible in the process list (`cmdkey /pass:`, PuTTY `-pw`, FreeRDP `/p:`) | Medium | Credential Manager API, `-pwfile`, and standard-input hand-off (§4) |
 | 5 | External tool variables were inserted without escaping | Medium | mRemoteNG's escaping rules: `%VAR%` (quotes and shell characters escaped), `%-VAR%`, `%!VAR%` (raw) |
 | 6 | XML parsing allowed DTDs (entity-expansion "billion laughs" risk) | Low | DTDs are prohibited for connection files and imported tool lists |
 | 7 | A malicious VNC server could announce an enormous screen to exhaust memory | Low | Screen size is capped at 16,384 × 16,384 pixels and 120 megapixels |
