@@ -21,8 +21,10 @@ public enum RdpEngine { Builtin, External }
 public static class RdpHelper
 {
     public const string ExecutableName = "mannyconnect-rdp";
-    /// <summary>All FreeRDP arguments, one per line, including the password (read with /args-from:env:).</summary>
-    public const string ArgsVariable = "MANNYCONNECT_FREERDP_ARGS";
+    /// <summary>Tells the helper that its FreeRDP arguments come first on standard input (see <see cref="BuildArgsInput"/>).</summary>
+    public const string ArgsOnStdinFlag = "--args-on-stdin";
+    /// <summary>The line that ends the arguments on the helper's standard input.</summary>
+    public const string ArgsEnd = "ARGS-END";
     /// <summary>Private folder (0700) where the helper creates the shared screen buffers.</summary>
     public const string SurfaceDirVariable = "MANNYCONNECT_RDP_SHM_DIR";
     /// <summary>FreeRDP's configuration folder (its known server certificates), kept inside MannyConnect's own folder.</summary>
@@ -78,22 +80,12 @@ public static class RdpHelper
     }
 
     /// <summary>
-    /// How to start the helper. Nothing secret goes on the command line (visible to other users in <c>ps</c>): the
-    /// arguments, including the password, go through a private environment variable that FreeRDP reads with
-    /// <c>/args-from:env:</c> and the helper clears straight away.
+    /// How to start the helper. Nothing secret goes on its command line or in its environment, which other processes
+    /// of the same user can read (<c>ps -E</c>, <c>/proc/&lt;pid&gt;/environ</c>): the arguments, including the
+    /// password, are written first on its standard input (<see cref="BuildArgsInput"/>).
     /// </summary>
-    public static ProcessStartInfo BuildStartInfo(string helper, IEnumerable<string> args, string? password,
-        string surfaceDirectory, string configDirectory)
+    public static ProcessStartInfo BuildStartInfo(string helper, string surfaceDirectory, string configDirectory)
     {
-        var all = new List<string>(args);
-        if (all.Any(a => a.Contains('\n') || a.Contains('\r')))
-            throw new LaunchException("A connection setting contains a line break.");
-        if (!string.IsNullOrEmpty(password))
-        {
-            if (password.Contains('\n') || password.Contains('\r')) throw new LaunchException("The password contains a line break.");
-            all.Add("/p:" + password);
-        }
-
         var psi = new ProcessStartInfo(helper)
         {
             UseShellExecute = false,
@@ -105,11 +97,29 @@ public static class RdpHelper
             StandardErrorEncoding = new UTF8Encoding(false),
             StandardInputEncoding = new UTF8Encoding(false),
         };
-        psi.ArgumentList.Add("/args-from:env:" + ArgsVariable);
-        psi.Environment[ArgsVariable] = string.Join("\n", all);
+        psi.ArgumentList.Add(ArgsOnStdinFlag);
         psi.Environment[SurfaceDirVariable] = surfaceDirectory;
         psi.Environment[ConfigDirVariable] = configDirectory;
         return psi;
+    }
+
+    /// <summary>
+    /// The FreeRDP arguments as the helper reads them from standard input: one per line, then <see cref="ArgsEnd"/>.
+    /// Write this before any command.
+    /// </summary>
+    public static string BuildArgsInput(IEnumerable<string> args, string? password)
+    {
+        var all = new List<string>(args);
+        if (all.Any(a => a.Contains('\n') || a.Contains('\r')))
+            throw new LaunchException("A connection setting contains a line break.");
+        if (all.Contains(ArgsEnd)) throw new LaunchException("A connection setting isn't allowed.");
+        if (!string.IsNullOrEmpty(password))
+        {
+            if (password.Contains('\n') || password.Contains('\r')) throw new LaunchException("The password contains a line break.");
+            all.Add("/p:" + password);
+        }
+        all.Add(ArgsEnd);
+        return string.Join("\n", all) + "\n";
     }
 
     internal static string B64(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s));
@@ -292,7 +302,11 @@ public static class FreeRdpErrors
         if (text.Contains("logon_failure") || text.Contains("authentication_failed") || text.Contains("authentication failure"))
             return "the user name or password was rejected.";
         if (text.Contains("connection refused") || text.Contains("errconnect_connect_failed") || text.Contains("no route to host"))
-            return "nothing answered on that address and port.";
+            return OperatingSystem.IsMacOS()
+                // The first connection to a local address fails while macOS still asks about Local Network access.
+                ? "nothing answered on that address and port. If macOS asked whether MannyConnect may find devices on " +
+                  "your local network, choose Allow (System Settings → Privacy & Security → Local Network), then click Reconnect."
+                : "nothing answered on that address and port.";
         if (text.Contains("dns_name_not_found") || text.Contains("dns") || text.Contains("name or service not known"))
             return "host name not found.";
         if (text.Contains("connect_transport_failed") || text.Contains("bio_read"))

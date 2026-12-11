@@ -94,7 +94,10 @@ public sealed class BuiltinRdpTab : SessionTab
         var password = Node.Password;
         if (string.IsNullOrEmpty(password) && !string.IsNullOrEmpty(Node.Username))
             password = await Owner.AskTextAsync($"Password for {Node.Name}",
-                $"Password for {(string.IsNullOrEmpty(Node.Domain) ? "" : Node.Domain + "\\")}{Node.Username} on {Node.Hostname}:", secret: true) ?? "";
+                $"Password for {(string.IsNullOrEmpty(Node.Domain) ? "" : Node.Domain + "\\")}{Node.Username} on {Node.Hostname}:", secret: true)
+                       // Cancel means don't connect: an empty password would only be refused (and can count
+                       // towards locking the account on servers that see the attempt).
+                       ?? throw new OperationCanceledException();
         return password;
     }
 
@@ -122,7 +125,8 @@ public sealed class BuiltinRdpTab : SessionTab
         Owner.AddLog("Info", $"\"{Node.Name}\": {DescribeDisplay(args)}.");
         _surfaceDir = RdpHelper.CreateSurfaceDirectory();
         Directory.CreateDirectory(RdpHelper.ConfigDirectory);
-        var psi = RdpHelper.BuildStartInfo(helper, args, password, _surfaceDir, RdpHelper.ConfigDirectory);
+        var argsInput = RdpHelper.BuildArgsInput(args, password);
+        var psi = RdpHelper.BuildStartInfo(helper, _surfaceDir, RdpHelper.ConfigDirectory);
 
         _errors.Clear();
         _userRejectedCertificate = false;
@@ -138,6 +142,16 @@ public sealed class BuiltinRdpTab : SessionTab
             throw new LaunchException($"Could not start the built-in RDP client: {ex.Message}", ex);
         }
         ChildProcesses.Track(process);
+        try
+        {
+            // The connection settings (with the password) go first, before _process lets any command through.
+            lock (_stdinLock)
+            {
+                process.StandardInput.Write(argsInput);
+                process.StandardInput.Flush();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
         _process = process;
         process.ErrorDataReceived += (_, e) => Collect(e.Data);
         process.BeginErrorReadLine();
@@ -533,12 +547,52 @@ public sealed class RdpFrameView : Control
         return ((int)Math.Clamp(x, 0, bitmap.PixelSize.Width - 1), (int)Math.Clamp(y, 0, bitmap.PixelSize.Height - 1));
     }
 
+    /// <summary>Buttons the remote session has been told are down.</summary>
+    private readonly HashSet<MouseButton> _buttonsDown = new();
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var (x, y) = Remote(e.GetPosition(this));
+        var point = e.GetCurrentPoint(this);
+        var (x, y) = Remote(point.Position);
         Command?.Invoke(RdpHelperCommand.Mouse(RdpHelperCommand.PtrMove, x, y));
+        _lastRemote = (x, y);
+        // A release can get lost (the button let go outside the window, a system dialog, screen sharing). Then the
+        // view would keep the pointer and the rest of the window would stop responding to the mouse: notice that the
+        // button is up after all, tell the server, and let go of the pointer.
+        if (_buttonsDown.Count > 0)
+        {
+            foreach (var button in _buttonsDown.ToArray())
+                if (!IsPressed(point.Properties, button)) ReleaseButton(button, x, y);
+            if (_buttonsDown.Count == 0) e.Pointer.Capture(null);
+        }
         e.Handled = true;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        // Another control or the system took the pointer: no release will come, so end any press now.
+        foreach (var button in _buttonsDown.ToArray()) ReleaseButton(button, null, null);
+    }
+
+    private static bool IsPressed(PointerPointProperties p, MouseButton button) => button switch
+    {
+        MouseButton.Left => p.IsLeftButtonPressed,
+        MouseButton.Right => p.IsRightButtonPressed,
+        MouseButton.Middle => p.IsMiddleButtonPressed,
+        MouseButton.XButton1 => p.IsXButton1Pressed,
+        MouseButton.XButton2 => p.IsXButton2Pressed,
+        _ => false,
+    };
+
+    private (int X, int Y) _lastRemote;
+
+    private void ReleaseButton(MouseButton button, int? x, int? y)
+    {
+        if (!_buttonsDown.Remove(button)) return;
+        var (rx, ry) = x is { } px && y is { } py ? (px, py) : _lastRemote;
+        SendButton(button, down: false, rx, ry);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -554,27 +608,44 @@ public sealed class RdpFrameView : Control
     {
         base.OnPointerReleased(e);
         SendButton(e.GetCurrentPoint(this), down: false);
-        e.Pointer.Capture(null);
+        // Keep the pointer while another button is still held (letting go would end that press too).
+        if (_buttonsDown.Count == 0) e.Pointer.Capture(null);
         e.Handled = true;
     }
 
     private void SendButton(PointerPoint point, bool down)
     {
-        var (x, y) = Remote(point.Position);
-        var d = down ? RdpHelperCommand.PtrDown : (ushort)0;
-        switch (point.Properties.PointerUpdateKind)
+        var button = point.Properties.PointerUpdateKind switch
         {
-            case PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.LeftButtonReleased:
-                Command?.Invoke(RdpHelperCommand.Mouse((ushort)(d | RdpHelperCommand.PtrButton1), x, y)); break;
-            case PointerUpdateKind.RightButtonPressed or PointerUpdateKind.RightButtonReleased:
-                Command?.Invoke(RdpHelperCommand.Mouse((ushort)(d | RdpHelperCommand.PtrButton2), x, y)); break;
-            case PointerUpdateKind.MiddleButtonPressed or PointerUpdateKind.MiddleButtonReleased:
-                Command?.Invoke(RdpHelperCommand.Mouse((ushort)(d | RdpHelperCommand.PtrButton3), x, y)); break;
-            case PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton1Released:
-                Command?.Invoke(RdpHelperCommand.ExtendedMouse((ushort)((down ? RdpHelperCommand.PtrXDown : 0) | RdpHelperCommand.PtrXButton1), x, y)); break;
-            case PointerUpdateKind.XButton2Pressed or PointerUpdateKind.XButton2Released:
-                Command?.Invoke(RdpHelperCommand.ExtendedMouse((ushort)((down ? RdpHelperCommand.PtrXDown : 0) | RdpHelperCommand.PtrXButton2), x, y)); break;
-        }
+            PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.LeftButtonReleased => MouseButton.Left,
+            PointerUpdateKind.RightButtonPressed or PointerUpdateKind.RightButtonReleased => MouseButton.Right,
+            PointerUpdateKind.MiddleButtonPressed or PointerUpdateKind.MiddleButtonReleased => MouseButton.Middle,
+            PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton1Released => MouseButton.XButton1,
+            PointerUpdateKind.XButton2Pressed or PointerUpdateKind.XButton2Released => MouseButton.XButton2,
+            _ => MouseButton.None,
+        };
+        if (button == MouseButton.None) return;
+        var (x, y) = Remote(point.Position);
+        if (down) _buttonsDown.Add(button);
+        else if (!_buttonsDown.Remove(button)) return; // already released (see OnPointerMoved)
+        SendButton(button, down, x, y);
+    }
+
+    private void SendButton(MouseButton button, bool down, int x, int y)
+    {
+        _lastRemote = (x, y);
+        var d = down ? RdpHelperCommand.PtrDown : (ushort)0;
+        var x2 = down ? RdpHelperCommand.PtrXDown : (ushort)0;
+        var command = button switch
+        {
+            MouseButton.Left => RdpHelperCommand.Mouse((ushort)(d | RdpHelperCommand.PtrButton1), x, y),
+            MouseButton.Right => RdpHelperCommand.Mouse((ushort)(d | RdpHelperCommand.PtrButton2), x, y),
+            MouseButton.Middle => RdpHelperCommand.Mouse((ushort)(d | RdpHelperCommand.PtrButton3), x, y),
+            MouseButton.XButton1 => RdpHelperCommand.ExtendedMouse((ushort)(x2 | RdpHelperCommand.PtrXButton1), x, y),
+            MouseButton.XButton2 => RdpHelperCommand.ExtendedMouse((ushort)(x2 | RdpHelperCommand.PtrXButton2), x, y),
+            _ => null,
+        };
+        if (command is not null) Command?.Invoke(command);
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

@@ -5,7 +5,7 @@ Drives mannyconnect-rdp the way MannyConnect does, for testing the helper withou
     python3 native/test/drive_helper.py native/out/osx-arm64/mannyconnect-rdp \
         --host 127.0.0.1 --user rdptest --password-file ~/rdptest-password.txt --out /tmp/rdp-shots
 
-It starts the helper with the settings in MANNYCONNECT_FREERDP_ARGS, answers the certificate question, waits for the
+It starts the helper with the settings on stdin (as MannyConnect does), answers the certificate question, waits for the
 session, then (optionally) types text, clicks, resizes and sends clipboard text, saving a screenshot (BMP) of the
 shared screen buffer after each step. Everything the helper says is printed, so protocol problems are visible.
 Only the Python standard library is used.
@@ -47,12 +47,14 @@ class Helper:
         self.surface_dir = tempfile.mkdtemp(prefix="mannyconnect-rdp-test-")
         os.chmod(self.surface_dir, 0o700)
         env = dict(os.environ)
-        env["MANNYCONNECT_FREERDP_ARGS"] = "\n".join(args + [f"/p:{password}"])
         env["MANNYCONNECT_RDP_SHM_DIR"] = self.surface_dir
         env["MANNYCONNECT_RDP_CONFIG_DIR"] = os.path.join(self.surface_dir, "config")
         self.stderr = open(os.path.join(self.surface_dir, "..", os.path.basename(self.surface_dir) + ".stderr.txt"), "w")
-        self.proc = subprocess.Popen([exe, "/args-from:env:MANNYCONNECT_FREERDP_ARGS"], env=env, text=True,
+        # Same as MannyConnect: the arguments (with the password) go first on stdin, never in the environment.
+        self.proc = subprocess.Popen([exe, "--args-on-stdin"], env=env, text=True,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr, bufsize=1)
+        self.proc.stdin.write("\n".join(args + [f"/p:{password}", "ARGS-END"]) + "\n")
+        self.proc.stdin.flush()
         self.messages = queue.Queue()
         self.surface = None  # (mmap, width, height, stride)
         self.dirty = 0

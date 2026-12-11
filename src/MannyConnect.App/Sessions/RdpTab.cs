@@ -67,7 +67,10 @@ public sealed class RdpTab : SessionTab
         var password = Node.Password;
         if (string.IsNullOrEmpty(password) && !string.IsNullOrEmpty(Node.Username))
             password = await Owner.AskTextAsync($"Password for {Node.Name}",
-                $"Password for {(string.IsNullOrEmpty(Node.Domain) ? "" : Node.Domain + "\\")}{Node.Username} on {Node.Hostname}:", secret: true) ?? "";
+                $"Password for {(string.IsNullOrEmpty(Node.Domain) ? "" : Node.Domain + "\\")}{Node.Username} on {Node.Hostname}:", secret: true)
+                       // Cancel means don't connect: an empty password would only be refused (and can count
+                       // towards locking the account on servers that see the attempt).
+                       ?? throw new OperationCanceledException();
         return password;
     }
 

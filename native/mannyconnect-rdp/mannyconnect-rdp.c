@@ -18,8 +18,10 @@
  *                   CERT <0 reject | 1 trust and remember | 2 this session only>
  *                   QUIT
  *
- * Connection settings come in FreeRDP's own command-line syntax through /args-from:env:MANNYCONNECT_FREERDP_ARGS,
- * so the password never appears in the process list; the variable is cleared as soon as it has been read.
+ * Connection settings come in FreeRDP's own command-line syntax, one argument per line, as the first lines on standard
+ * input (started with --args-on-stdin), ended by a line "ARGS-END". They include the password, so they never go on
+ * the command line or in the environment, where other processes of the same user could read them (ps -E,
+ * /proc/<pid>/environ). For testing, /args-from:env:<name> still works.
  * FreeRDP's diagnostics go to standard error (WLOG_LEVEL=DEBUG for more).
  *
  * It's a separate program, not a library inside MannyConnect, because FreeRDP is Apache 2.0 licensed, which can't
@@ -584,7 +586,9 @@ static BOOL mc_client_new(freerdp* instance, rdpContext* context)
 
 	InitializeCriticalSection(&mc->commandLock);
 	InitializeCriticalSection(&mc->clipLock);
-	mc->commandEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
+	/* Manual reset, cleared before each drain of the queue: WinPR can't make auto-reset events on every platform
+	 * (on macOS the event stayed signalled and the main loop spun at 20-30 % CPU). */
+	mc->commandEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
 	mc->certEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
 	return mc->commandEvent && mc->certEvent;
 }
@@ -670,6 +674,8 @@ static void mc_process_commands(mcContext* mc)
 {
 	rdpContext* context = &mc->common.context;
 	rdpInput* input = context->input;
+	/* Reset before reading the queue: a command pushed after this sets the event again, so none is missed. */
+	ResetEvent(mc->commandEvent);
 	for (;;)
 	{
 		EnterCriticalSection(&mc->commandLock);
@@ -750,6 +756,48 @@ static void mc_report_end(rdpContext* context)
 	free(reason);
 }
 
+/* Reads the connection's arguments from standard input: one per line, up to a line "ARGS-END". Returns a pipe's read
+ * end holding them, for FreeRDP's /args-from:fd:, or -1. The buffers are wiped, as they include the password. */
+static int mc_read_args_from_stdin(void)
+{
+	int fds[2];
+	if (pipe(fds) != 0)
+		return -1;
+	char* line = NULL;
+	size_t cap = 0;
+	ssize_t n;
+	BOOL ended = FALSE, ok = TRUE;
+	while ((n = getline(&line, &cap, stdin)) >= 0)
+	{
+		while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+			line[--n] = '\0';
+		if (strcmp(line, "ARGS-END") == 0)
+		{
+			ended = TRUE;
+			break;
+		}
+		line[n++] = '\n';
+		/* The arguments are a few kilobytes at most, well under a pipe's buffer, so this doesn't block. */
+		if (write(fds[1], line, (size_t)n) != n)
+		{
+			ok = FALSE;
+			break;
+		}
+	}
+	if (line)
+	{
+		memset(line, 0, cap);
+		free(line);
+	}
+	close(fds[1]);
+	if (!ended || !ok)
+	{
+		close(fds[0]);
+		return -1;
+	}
+	return fds[0];
+}
+
 int main(int argc, char* argv[])
 {
 	if (argc == 2 && strcmp(argv[1], "--version") == 0)
@@ -789,9 +837,23 @@ int main(int argc, char* argv[])
 	rdpSettings* settings = context->settings;
 
 	int rc = 1;
-	DWORD status = freerdp_client_settings_parse_command_line(settings, argc, argv, FALSE);
-	/* The arguments include the password: don't leave them in the environment. */
-	unsetenv("MANNYCONNECT_FREERDP_ARGS");
+	HANDLE stdinThread = NULL;
+	DWORD status;
+	if (argc == 2 && strcmp(argv[1], "--args-on-stdin") == 0)
+	{
+		int fd = mc_read_args_from_stdin();
+		char fromFd[32];
+		(void)snprintf(fromFd, sizeof(fromFd), "/args-from:fd:%d", fd);
+		char* args[] = { argv[0], fromFd, NULL };
+		/* FreeRDP reads the pipe to the end and closes it. */
+		status = fd < 0 ? (DWORD)-1 : freerdp_client_settings_parse_command_line(settings, 2, args, FALSE);
+	}
+	else
+	{
+		status = freerdp_client_settings_parse_command_line(settings, argc, argv, FALSE);
+		/* Testing only (/args-from:env:): the arguments include the password, so drop them from the environment. */
+		unsetenv("MANNYCONNECT_FREERDP_ARGS");
+	}
 	if (status != 0)
 	{
 		char* text = b64_str("The connection settings weren't accepted by FreeRDP.");
@@ -807,7 +869,7 @@ int main(int argc, char* argv[])
 	if (configDir && *configDir)
 		freerdp_settings_set_string(settings, FreeRDP_ConfigPath, configDir);
 
-	HANDLE stdinThread = CreateThread(NULL, 0, mc_stdin_thread, mc, 0, NULL);
+	stdinThread = CreateThread(NULL, 0, mc_stdin_thread, mc, 0, NULL);
 	if (!stdinThread)
 		goto out;
 
@@ -843,7 +905,10 @@ int main(int argc, char* argv[])
 	rc = 0;
 
 out:
-	/* The stdin thread blocks in getline until MannyConnect closes the pipe; the process exit ends it. */
-	freerdp_client_context_free(context);
+	/* The stdin thread blocks in getline until MannyConnect closes the pipe and still uses the context's lock and
+	 * event, so freeing the context under it could abort the process (WinPR's lock checks). The process is about to
+	 * exit, which frees everything; only free the context when that thread never started. */
+	if (!stdinThread)
+		freerdp_client_context_free(context);
 	return rc;
 }
