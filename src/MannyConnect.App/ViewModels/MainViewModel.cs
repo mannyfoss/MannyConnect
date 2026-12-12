@@ -545,6 +545,47 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         return file?.TryGetLocalPath();
     }
 
+    /// <summary>True (and says so in the status bar) when policy turns SFTP file transfer off.</summary>
+    public bool IsFileTransferBlocked()
+    {
+        if (!Policy.Current.DisableFileTransfer) return false;
+        StatusText = "File transfer is turned off by your organisation's policy.";
+        return true;
+    }
+
+    /// <summary>A save dialog with no file type filter (SFTP downloads).</summary>
+    public async Task<string?> PickSaveAnyFileAsync(string title, string suggestedName)
+    {
+        if (_window is null) return null;
+        var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            ShowOverwritePrompt = true,
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    /// <summary>An open dialog for one or more files of any type (SFTP uploads).</summary>
+    public async Task<IReadOnlyList<string>> PickOpenFilesAsync(string title)
+    {
+        if (_window is null) return Array.Empty<string>();
+        var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true });
+        return files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+    }
+
+    /// <summary>A folder picker (SFTP downloads of several items).</summary>
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        if (_window is null) return null;
+        var folders = await _window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>Asks for a line of text, starting with <paramref name="initial"/>. Null if cancelled.</summary>
+    public Task<string?> PromptTextAsync(string title, string label, string initial = "") =>
+        _window is null ? Task.FromResult<string?>(null) : Dialogs.PromptText(_window, title, label, initial);
+
     [RelayCommand]
     private async Task SaveLog()
     {
@@ -892,6 +933,8 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     {
         // The built-in RDP client only runs in a tab, so choosing it means a tab.
         if (node.Protocol == ProtocolType.RDP && UsesBuiltinRdp) return true;
+        if (node.Protocol == ProtocolType.FTP) return true; // no external client
+        if (node.Protocol == ProtocolType.SMB) return false; // opened in the system's file manager
         if (!Settings.EmbedSessions) return false;
         switch (node.Protocol)
         {
@@ -901,6 +944,10 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
                 // A saved PuTTY session (keys, tunnels…) only works in PuTTY itself.
                 var putty = node.Get("PuttySession");
                 return OperatingSystem.IsWindows() is false || string.IsNullOrWhiteSpace(putty) || putty == "Default Settings";
+            case ProtocolType.PowerShell:
+                return !IsWinRm(node) || WinRmTab.IsSupported;
+            case ProtocolType.FTP:
+                return true; // only built in
             case ProtocolType.VNC:
                 return node.Get("VNCProxyType") is "" or "ProxyNone";
             case ProtocolType.RDP:
@@ -912,6 +959,13 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
                 return false;
         }
     }
+
+    public static bool IsWinRm(ConnectionNode node) =>
+        node.Protocol == ProtocolType.PowerShell && node.Get("PowerShellTransport") == "WinRM";
+
+    /// <summary>The program a PowerShell-over-SSH connection runs on the server.</summary>
+    public static string PowerShellCommand(ConnectionNode node) =>
+        node.Get("PowerShellEdition") == "pwsh" ? "pwsh -NoLogo" : "powershell.exe -NoLogo";
 
     /// <summary>macOS and Linux: RDP uses the bundled FreeRDP client (Settings → General, and whether this build includes it).</summary>
     public bool UsesBuiltinRdp =>
@@ -932,6 +986,10 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
         {
             tab = new WebTab(this, node);
         }
+        else if (node.Protocol == ProtocolType.FTP)
+        {
+            tab = new FileTab(this, node, ct => FtpFiles.Connect(node, this, AskRdpCertificateAsync, WebCertificates, ct));
+        }
         else
         {
             var host = node.Hostname.Trim();
@@ -939,9 +997,22 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
             var protocol = node.Protocol;
             var user = node.Username;
             var password = node.Password;
+            var name = node.Name;
+            var sshOptions = new SshOptions(
+                KeyFile: node.Get("SSHPrivateKeyFile"),
+                UseAgent: !string.Equals(node.Get("SSHUseAgent"), "false", StringComparison.OrdinalIgnoreCase),
+                JumpHosts: node.Get("SSHJumpHost"),
+                PortForwards: node.Get("SSHPortForwards"),
+                AllowPortForwarding: !Policy.Current.DisablePortForwarding,
+                RemoteCommand: protocol == ProtocolType.PowerShell ? PowerShellCommand(node) : null)
+            {
+                Log = (level, message) => Dispatcher.UIThread.Post(() => AddLog(level, $"\"{name}\": {message}")),
+            };
+            var winRm = IsWinRm(node);
             tab = new TerminalTab(this, node, () => protocol switch
             {
-                ProtocolType.SSH2 => new SshBackend(host, port, user, password, this, KnownHosts),
+                ProtocolType.PowerShell when winRm => WinRmTab.CreateBackend(node),
+                ProtocolType.SSH2 or ProtocolType.PowerShell => new SshBackend(host, port, user, password, this, KnownHosts, sshOptions),
                 ProtocolType.Telnet => new TelnetBackend(host, port, raw: false),
                 _ => new TelnetBackend(host, port, raw: true),
             }, new AppSettingsView(Settings.TerminalFontFamily, Settings.TerminalFontSize,
@@ -966,9 +1037,23 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
             await ShowErrorAsync($"Can't connect to {node.Name}", msg);
             return;
         }
+        if (node.Protocol is ProtocolType.FTP or ProtocolType.SMB && Policy.Current.DisableFileTransfer)
+        {
+            const string blocked = "File transfer is turned off by your organisation's policy.";
+            AddLog("Warning", $"\"{node.Name}\": {blocked}");
+            await ShowErrorAsync($"Can't connect to {node.Name}", blocked);
+            return;
+        }
+        if (node.Protocol == ProtocolType.FTP && node.Get("FtpEncryption") == "None")
+            AddLog("Warning", $"\"{node.Name}\" uses plain FTP, which is not encrypted: the password and files can be read on the network.");
         if (node.Protocol is ProtocolType.Telnet or ProtocolType.RAW or ProtocolType.Rlogin or ProtocolType.HTTP or ProtocolType.VNC)
             AddLog("Warning", $"\"{node.Name}\" uses {ProtocolInfo.DisplayName(node.Protocol)}, which is not encrypted" +
                               (node.Protocol == ProtocolType.VNC ? " (beyond the password check)." : ": anything typed, including passwords, can be read on the network."));
+        if (node.Protocol == ProtocolType.SMB)
+        {
+            await OpenFileShare(node);
+            return;
+        }
         if (OpensInTab(node))
         {
             try
@@ -1205,6 +1290,44 @@ public partial class MainViewModel : ObservableObject, ISessionPrompter
     {
         foreach (var s in Sessions.Where(s => !s.IsRunning).ToList()) Sessions.Remove(s);
         RaiseSessionCounts();
+    }
+
+    [RelayCommand]
+    private async Task CopyFromTerminal()
+    {
+        if (SelectedTab is TerminalTab t) await t.CopyAsync();
+        else StatusText = "Copy and paste here work in terminal tabs (SSH, PowerShell, Telnet).";
+    }
+
+    [RelayCommand]
+    private async Task PasteToTerminal()
+    {
+        if (SelectedTab is TerminalTab t) await t.PasteAsync();
+        else StatusText = "Copy and paste here work in terminal tabs (SSH, PowerShell, Telnet).";
+    }
+
+    /// <summary>Opens the connection's computer as a Windows file share in Explorer, Finder or the Linux file manager.</summary>
+    [RelayCommand]
+    private async Task OpenFileShare(ConnectionNode? node)
+    {
+        node ??= SelectedNode;
+        if (node is null || node.IsFolder) return;
+        if (Policy.Current.DisableFileTransfer)
+        {
+            await ShowErrorAsync("Couldn't open the file share", "File transfer is turned off by your organisation's policy.");
+            return;
+        }
+        try
+        {
+            var target = FileShares.Target(node, OperatingSystem.IsWindows());
+            ProcessUtil.Open(target);
+            AddLog("Info", $"Opened the file share {target} ({node.Name}).");
+            StatusText = $"Opening {target}…";
+        }
+        catch (LaunchException ex)
+        {
+            await ShowErrorAsync("Couldn't open the file share", ex.Message);
+        }
     }
 
     [RelayCommand]

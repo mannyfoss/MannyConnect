@@ -53,6 +53,20 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="DisablePortForwarding" class="Machine" displayName="$(string.DisablePortForwarding)" explainText="$(string.DisablePortForwarding_Help)"
+            key="SOFTWARE\Policies\MannyConnect" valueName="DisablePortForwarding">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableFileTransfer" class="Machine" displayName="$(string.DisableFileTransfer)" explainText="$(string.DisableFileTransfer_Help)"
+            key="SOFTWARE\Policies\MannyConnect" valueName="DisableFileTransfer">
+      <parentCategory ref="MannyConnect" />
+      <supportedOn ref="SUPPORTED_MannyConnect" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="ForcePasteWarning" class="Machine" displayName="$(string.ForcePasteWarning)" explainText="$(string.ForcePasteWarning_Help)"
             key="SOFTWARE\Policies\MannyConnect" valueName="ForcePasteWarning">
       <parentCategory ref="MannyConnect" />

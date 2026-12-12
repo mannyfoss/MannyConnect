@@ -16,7 +16,13 @@ public enum ProtocolType
     HTTP = 7,
     HTTPS = 8,
     ICA = 9,
+    /// <summary>PowerShell remoting; the same name and value as mRemoteNG 1.77+.</summary>
+    PowerShell = 10,
     IntApp = 20,
+
+    // MannyConnect additions. mRemoteNG versions that don't know a protocol name read it as RDP.
+    FTP = 101,
+    SMB = 102,
 }
 
 public static class ProtocolInfo
@@ -25,7 +31,7 @@ public static class ProtocolInfo
     {
         ProtocolType.RDP, ProtocolType.SSH2, ProtocolType.SSH1, ProtocolType.VNC, ProtocolType.Telnet,
         ProtocolType.Rlogin, ProtocolType.RAW, ProtocolType.HTTP, ProtocolType.HTTPS, ProtocolType.ICA,
-        ProtocolType.IntApp,
+        ProtocolType.PowerShell, ProtocolType.FTP, ProtocolType.SMB, ProtocolType.IntApp,
     };
 
     public static int DefaultPort(ProtocolType p) => p switch
@@ -39,6 +45,9 @@ public static class ProtocolInfo
         ProtocolType.HTTP => 80,
         ProtocolType.HTTPS => 443,
         ProtocolType.ICA => 1494,
+        ProtocolType.PowerShell => 22, // over SSH; WinRM uses 5985/5986 when this is left at 22
+        ProtocolType.FTP => 21,
+        ProtocolType.SMB => 445,
         _ => 0,
     };
 
@@ -48,6 +57,8 @@ public static class ProtocolInfo
         ProtocolType.SSH2 => "SSH v2",
         ProtocolType.IntApp => "External App",
         ProtocolType.Rlogin => "rlogin",
+        ProtocolType.FTP => "FTP / FTPS",
+        ProtocolType.SMB => "SMB (Windows share)",
         _ => p.ToString(),
     };
 
@@ -60,6 +71,7 @@ public static class ProtocolInfo
         ProtocolType.HTTP => "WEB",
         ProtocolType.HTTPS => "WEB",
         ProtocolType.IntApp => "APP",
+        ProtocolType.PowerShell => "PS",
         _ => p.ToString(),
     };
 

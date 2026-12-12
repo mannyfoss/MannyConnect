@@ -55,7 +55,12 @@ off in Settings, and administrators can turn it off for everyone with the *Don't
 | RDP (macOS, Linux), built-in client (default when included) | `mannyconnect-rdp`, a separate helper program built from FreeRDP 3 and OpenSSL 3.5 and shipped with MannyConnect, drawn in a tab | TLS / NLA, as above. Certificates the system doesn't trust are shown to the user with their SHA-256 fingerprint; a trusted certificate is remembered (in FreeRDP's format, in MannyConnect's settings folder) and a changed one triggers a warning. *Don't connect if authentication fails* refuses untrusted certificates outright |
 | RDP (Linux), external client | FreeRDP (`xfreerdp`) installed by the user, embedded in a tab or in its own window | TLS / NLA, as above (FreeRDP trusts a server's certificate on first use) |
 | RDP (macOS), external client | Windows App, in its own window | As configured in Windows App |
-| SSH v2 | Built-in terminal (SSH.NET) | SSH encryption. Host keys are verified: the user confirms unknown keys and is warned when a known key changes |
+| SSH v2 | Built-in terminal (SSH.NET) | SSH encryption. Host keys are verified: the user confirms unknown keys and is warned when a known key changes, including for each jump host. Keys can come from the SSH agent (private keys stay in the agent) or from key files; a key file's passphrase is asked once and the unlocked key is kept in memory only until MannyConnect quits. A connection's password is never sent to its jump hosts. Port forwards listen on the loopback address only. The SFTP browser uses a separate connection with the same checks |
+| PowerShell over SSH | Built-in terminal (SSH.NET), the same connection as SSH v2 with `powershell.exe` or `pwsh` started on the server | SSH encryption, with the same host key, key and jump host checks as SSH v2 |
+| PowerShell over WinRM (Windows) | The local Windows PowerShell or PowerShell 7 running `Enter-PSSession` in a terminal tab (Windows pseudo console). The command is passed encoded and contains no password: the password is asked for in the tab, or Windows uses the signed-in account (Kerberos/NTLM) | As negotiated by WinRM: Kerberos or NTLM message encryption over HTTP (port 5985), or TLS when *Use HTTPS* is on (5986). Windows' own WinRM client rules apply (TrustedHosts for computers outside the domain) |
+| PowerShell over WinRM (macOS, Linux) | PowerShell 7 (`pwsh`) installed by the user, in a terminal window. MannyConnect explains what's needed if it isn't installed | As above, with PowerShell's WSMan client |
+| FTP / FTPS | Built-in file browser (FluentFTP) | Explicit FTPS by default (TLS 1.2 or 1.3, control and data connections), or implicit FTPS. Certificates the system doesn't trust are shown with their SHA-256 fingerprint and can be trusted once or remembered, in the same store as web certificates; a changed certificate triggers a warning. **Plain FTP has no encryption** and logs a warning on each use. Blocked with file transfer by policy |
+| SMB file shares | Opened in the system's file manager (Explorer, Finder, the Linux file manager), which handles the sign-in. MannyConnect passes only the address and user name, never the password | SMB signing and encryption as negotiated by the operating system |
 | VNC | Built-in viewer (MarcusW.VncClient) | **None** beyond the VNC password challenge. Use through a VPN or SSH tunnel, or block by policy |
 | Telnet, rlogin, raw TCP | Built-in terminal | **None.** The app logs a warning on each use. Recommended to block by policy (§6) |
 | HTTP / HTTPS | A browser tab using the operating system's web engine (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux), so security updates come from Windows Update / the OS. Falls back to the default browser if no engine is available or the setting is off. Only `http://` and `https://` addresses are allowed; links to `file:`, custom app handlers and the like are blocked, and developer tools are off | HTTPS as provided by the server. Certificates the system doesn't trust (common on switches and printers) are shown to the user with their SHA-256 fingerprint before the page loads; once trusted, **only that exact certificate** is accepted, and a changed certificate triggers a warning, like SSH host keys. Plain HTTP pages are labelled *Not secure* |
@@ -131,6 +136,9 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
 * **Unsigned binaries.** Release builds aren't code-signed yet (planned: see `docs/CODE-SIGNING.md`), so Windows
   SmartScreen or application-control policies (WDAC/AppLocker) may block them. For managed deployment, sign the MSI
   and executable with your organisation's certificate, or allow-list them by hash or publisher.
+  Releases after 0.7.0 are built by GitHub Actions from a version tag, with dependencies pinned and a signed build
+  attestation for every file, so a download can be checked against the public source (`docs/RELEASING.md`). Earlier
+  releases have checksums only.
 * **Bundled native code (macOS, Linux).** The built-in RDP client contains its own copies of FreeRDP and OpenSSL,
   so their security fixes arrive with MannyConnect updates rather than OS updates. Both are pinned in
   `native/build.sh` and should be updated for every release. Organisations that prefer OS-managed packages can
@@ -174,6 +182,8 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
   | Disable external tools (`DisableExternalTools`) | No external programs are started from MannyConnect |
   | Always confirm multi-line pastes (`ForcePasteWarning`) | The paste warning can't be turned off |
   | Don't check for updates (`DisableUpdateCheck`) | MannyConnect never contacts GitHub to look for new versions |
+  | Turn off SSH port forwarding (`DisablePortForwarding`) | Tunnels set on connections (L, R, D) aren't opened, in the built-in client or the external `ssh` |
+  | Turn off file transfer (`DisableFileTransfer`) | SSH tabs don't offer the SFTP browser, and FTP and SMB connections (including *Open file share*) can't be opened |
 
   Active policies are shown in Settings, in About, and in the log.
 * **Files on disk:** program files under Program Files; per-user data under `%APPDATA%\MannyConnect`; nothing
@@ -197,6 +207,7 @@ can send anonymous *build-time* statistics from the developer's machine; the bui
 | Avalonia (+ Desktop, Fluent, Skia, HarfBuzz) | 12.1.6 | MIT | User interface |
 | SvcSystems.UI.Terminal / XTerm.NET | 2.3.4 / 3.0.3 | MIT | Terminal emulator |
 | SSH.NET | 2026.0.1 | MIT | SSH client |
+| FluentFTP | 55.1.0 | MIT | FTP and FTPS client |
 | MarcusW.VncClient | 1.0.0-alpha4 | MIT | VNC (RFB) protocol |
 | RoyalApps.Community.Rdp.WinForms / Devolutions.MsRdpEx | 2.1.0 / 2026.11.10 | MIT | Hosting Microsoft's RDP control (Windows) |
 | BouncyCastle.Cryptography | 2.7.0 | MIT | AES-GCM, Serpent and Twofish for mRemoteNG file compatibility |
