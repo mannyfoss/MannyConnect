@@ -136,6 +136,9 @@ reported **no known vulnerable or deprecated packages** (16 November 2026).
 * **Unsigned binaries.** Release builds aren't code-signed yet (planned: see `docs/CODE-SIGNING.md`), so Windows
   SmartScreen or application-control policies (WDAC/AppLocker) may block them. For managed deployment, sign the MSI
   and executable with your organisation's certificate, or allow-list them by hash or publisher.
+  Releases after 0.7.0 are built by GitHub Actions from a version tag, with dependencies pinned and a signed build
+  attestation for every file, so a download can be checked against the public source (`docs/RELEASING.md`). Earlier
+  releases have checksums only.
 * **Bundled native code (macOS, Linux).** The built-in RDP client contains its own copies of FreeRDP and OpenSSL,
   so their security fixes arrive with MannyConnect updates rather than OS updates. Both are pinned in
   `native/build.sh` and should be updated for every release. Organisations that prefer OS-managed packages can

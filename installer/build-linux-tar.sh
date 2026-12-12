@@ -39,7 +39,7 @@ mkdir -p installer/out
 # No macOS metadata (._ files, extended attributes) in a Linux archive.
 export COPYFILE_DISABLE=1
 TAR_OPTS=()
-if tar --version 2>/dev/null | grep -q bsdtar; then TAR_OPTS+=(--no-mac-metadata --no-xattrs); fi
+if tar --version 2>/dev/null | grep -q bsdtar; then TAR_OPTS+=(--no-mac-metadata --no-xattrs); else TAR_OPTS+=(--owner=0 --group=0); fi
 tar "${TAR_OPTS[@]}" --uid 0 --gid 0 -C "$OUT" -czf "installer/out/MannyConnect-$VERSION-linux-$ARCH.tar.gz" "MannyConnect-$VERSION" 2>/dev/null ||
   tar "${TAR_OPTS[@]}" -C "$OUT" -czf "installer/out/MannyConnect-$VERSION-linux-$ARCH.tar.gz" "MannyConnect-$VERSION"
 rm -rf "$OUT"

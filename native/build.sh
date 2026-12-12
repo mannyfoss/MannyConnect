@@ -14,6 +14,10 @@ set -euo pipefail
 RID="${1:?usage: native/build.sh <linux-x64|linux-arm64|osx-arm64|osx-x64>}"
 FREERDP_VERSION="${FREERDP_VERSION:-3.33.1}"
 OPENSSL_VERSION="${OPENSSL_VERSION:-3.5.9}"
+# The exact commits of those tags, so a moved tag can't change what's built. To update: change the version, then take
+# the commit from  git ls-remote <url> 'refs/tags/<tag>^{}'
+FREERDP_COMMIT="${FREERDP_COMMIT:-65bcca1913a28cbdd7eb913599f692bd2b707991}"
+OPENSSL_COMMIT="${OPENSSL_COMMIT:-45e844fa2a14ec92d146bd8f5778ac130b6625fb}"
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
 WORK="$ROOT/work/$RID"
@@ -40,14 +44,20 @@ fi
 
 mkdir -p "$WORK" "$OUT/licenses"
 
-fetch() { # fetch <folder> <git url> <tag>
+fetch() { # fetch <folder> <git url> <tag> <commit>
   if [[ ! -d "$1" ]]; then
     git -c advice.detachedHead=false clone --depth 1 --branch "$3" "$2" "$1"
+  fi
+  local head
+  head=$(git -C "$1" rev-parse HEAD)
+  if [[ "$head" != "$4" ]]; then
+    echo "$2 $3 is commit $head, not the expected $4. Not building it." >&2
+    exit 1
   fi
 }
 
 echo "== OpenSSL $OPENSSL_VERSION ($OPENSSL_TARGET)"
-fetch "$OSSL_SRC" https://github.com/openssl/openssl.git "openssl-$OPENSSL_VERSION"
+fetch "$OSSL_SRC" https://github.com/openssl/openssl.git "openssl-$OPENSSL_VERSION" "$OPENSSL_COMMIT"
 if [[ ! -f "$PREFIX/lib/libssl.a" ]]; then
   (cd "$OSSL_SRC" &&
     ./Configure "$OPENSSL_TARGET" no-shared no-tests no-docs no-apps no-module \
@@ -57,7 +67,7 @@ if [[ ! -f "$PREFIX/lib/libssl.a" ]]; then
 fi
 
 echo "== FreeRDP $FREERDP_VERSION"
-fetch "$RDP_SRC" https://github.com/FreeRDP/FreeRDP.git "$FREERDP_VERSION"
+fetch "$RDP_SRC" https://github.com/FreeRDP/FreeRDP.git "$FREERDP_VERSION" "$FREERDP_COMMIT"
 # Only what a headless client needs. Channels are built into the library; no X11, Wayland, SDL, audio
 # back ends on Linux, printers (CUPS), smart cards (PC/SC), Kerberos, FFmpeg or Azure AD sign-in yet.
 cmake -S "$RDP_SRC" -B "$WORK/freerdp-build-$FREERDP_VERSION" -G Ninja \

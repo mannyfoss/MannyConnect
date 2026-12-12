@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <!-- Every package, including indirect ones, is pinned by version and content hash in packages.lock.json. After
+         changing a PackageReference, run "dotnet restore" and commit the updated lock files. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The runtimes releases are built for, so the lock files cover "dotnet publish -r" for each. -->
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(TargetFramework)' == 'net10.0-windows'">win-x64;win-arm64</RuntimeIdentifiers>
+    <!-- Otherwise PublishSingleFile adds an analyser package whose version depends on the SDK, which breaks the lock files. -->
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <!-- On GitHub Actions: no machine-specific paths in the binaries, and restore fails if a lock file is out of date. -->
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <RestoreLockedMode Condition="'$(GITHUB_ACTIONS)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+</Project>
