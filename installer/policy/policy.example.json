@@ -6,5 +6,7 @@
   "RequireFilePassword": true,
   "DisableExternalTools": false,
   "ForcePasteWarning": true,
-  "DisableUpdateCheck": false
+  "DisableUpdateCheck": false,
+  "DisablePortForwarding": false,
+  "DisableFileTransfer": false
 }

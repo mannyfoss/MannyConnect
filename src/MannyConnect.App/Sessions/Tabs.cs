@@ -394,6 +394,15 @@ public sealed class TerminalTab : SessionTab
     private TerminalControl? _terminal;
     private TerminalControlModel? _model;
     private ITerminalBackend? _backend;
+    private FilePanel? _files;
+    private ColumnDefinition? _filesColumn;
+    private GridSplitter? _filesSplitter;
+    private GridLength _filesWidth = new(380);
+
+    /// <summary>SSH tabs get the SFTP file browser, unless policy turns file transfer off.</summary>
+    private bool OffersFiles =>
+        (Node.Protocol == ProtocolType.SSH2 || (Node.Protocol == ProtocolType.PowerShell && !MainViewModel.IsWinRm(Node))) &&
+        !MannyConnect.Core.Settings.Policy.Current.DisableFileTransfer;
 
     public TerminalTab(MainViewModel owner, ConnectionNode node, Func<ITerminalBackend> factory, AppSettingsView appearance)
         : base(owner, node)
@@ -436,10 +445,71 @@ public sealed class TerminalTab : SessionTab
             Margin = new Thickness(4, 0),
         };
         var actions = ActionButtons();
+        if (OffersFiles && actions is StackPanel panel)
+        {
+            var files = new ToggleButton
+            {
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 5,
+                    Children =
+                    {
+                        new PathIcon { Data = Application.Current!.FindResource("IconFolder") as Geometry, Width = 14, Height = 14 },
+                        new TextBlock { Text = "Files", FontSize = 12, VerticalAlignment = VerticalAlignment.Center },
+                    },
+                },
+                Padding = new Thickness(8, 4),
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            ToolTip.SetTip(files, "Browse and copy files on the server (SFTP)");
+            Avalonia.Automation.AutomationProperties.SetName(files, "Files");
+            files.IsCheckedChanged += (_, _) => ShowFiles(files.IsChecked == true);
+            panel.Children.Insert(0, files);
+        }
         Grid.SetColumn(actions, 1);
         bar.Children.Add(hint);
         bar.Children.Add(actions);
         return bar;
+    }
+
+    private void ShowFiles(bool show)
+    {
+        if (_files is null || _filesColumn is null || _filesSplitter is null) return;
+        if (show)
+        {
+            _filesColumn.Width = _filesWidth;
+            _files.IsVisible = _filesSplitter.IsVisible = true;
+            _files.EnsureLoaded();
+        }
+        else
+        {
+            if (_filesColumn.Width.Value > 0) _filesWidth = _filesColumn.Width;
+            _filesColumn.Width = new GridLength(0);
+            _files.IsVisible = _filesSplitter.IsVisible = false;
+            _terminal?.Focus();
+        }
+    }
+
+    /// <summary>Puts the SFTP panel to the right of the terminal, hidden until the Files button is pressed.</summary>
+    private Control WithFilesPanel(Control terminal)
+    {
+        if (!OffersFiles) return terminal;
+        _files = new FilePanel(Owner, Node.Name,
+            ct => new SftpFiles(((_backend as SshBackend)?.Chain ?? throw new InvalidOperationException("The SSH session isn't connected.")).OpenSftp(ct)),
+            () => (_backend as SshBackend)?.Chain) { IsVisible = false };
+        _filesColumn = new ColumnDefinition(new GridLength(0)) { MinWidth = 0 };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 200 });
+        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        grid.ColumnDefinitions.Add(_filesColumn);
+        _filesSplitter = new GridSplitter { Width = 4, IsVisible = false, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+        Grid.SetColumn(_filesSplitter, 1);
+        Grid.SetColumn(_files, 2);
+        grid.Children.Add(terminal);
+        grid.Children.Add(_filesSplitter);
+        grid.Children.Add(_files);
+        return grid;
     }
 
     protected override Control CreateContent()
@@ -465,16 +535,20 @@ public sealed class TerminalTab : SessionTab
 
         _terminal.ContextRequested += async (_, e) =>
         {
-            if (e.HasSelection)
-            {
-                await _terminal.CopySelectionAsync();
-                _model.ClearSelection();
-            }
-            else
-            {
-                await PasteAsync();
-            }
+            if (e.HasSelection) await CopyAsync();
+            else await PasteAsync();
         };
+
+        // "Right-click to copy" by the pointer once something is selected, and "Copied" after a copy.
+        ToolTip.SetPlacement(_terminal, PlacementMode.Pointer);
+        ToolTip.SetShowDelay(_terminal, 400);
+        _terminal.AddHandler(InputElement.PointerReleasedEvent, (_, _) =>
+            Dispatcher.UIThread.Post(UpdateCopyHint, DispatcherPriority.Background),
+            Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        _terminal.AddHandler(InputElement.PointerPressedEvent, (_, _) =>
+        {
+            if (!_showingCopied) HideCopyHint();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
 
         // Ctrl+Shift+C / Ctrl+Shift+V and Shift+Insert copy and paste (plain Ctrl+C goes to the remote shell).
         _terminal.AddHandler(InputElement.KeyDownEvent, async (_, e) =>
@@ -482,7 +556,7 @@ public sealed class TerminalTab : SessionTab
             if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.C)
             {
                 e.Handled = true;
-                await _terminal.CopySelectionAsync();
+                await CopyAsync();
             }
             else if ((e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.V) ||
                      (e.KeyModifiers == KeyModifiers.Shift && e.Key == Key.Insert))
@@ -492,7 +566,7 @@ public sealed class TerminalTab : SessionTab
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
-        return new Border { Background = Brushes.Black, Padding = new Thickness(6, 4, 0, 0), Child = _terminal };
+        return WithFilesPanel(new Border { Background = Brushes.Black, Padding = new Thickness(6, 4, 0, 0), Child = _terminal });
     }
 
     protected override async Task ConnectCoreAsync(CancellationToken ct)
@@ -517,6 +591,7 @@ public sealed class TerminalTab : SessionTab
 
     protected override void DisconnectCore()
     {
+        _files?.Disconnect();
         var b = _backend;
         _backend = null;
         b?.Dispose();
@@ -524,6 +599,75 @@ public sealed class TerminalTab : SessionTab
 
     public override void OnActivated() =>
         Dispatcher.UIThread.Post(() => _terminal?.Focus(), DispatcherPriority.Background);
+
+    // ------------------------------------------------------------------ copy hint and "Copied" toast
+
+    private bool _showingCopied;
+    private DispatcherTimer? _copiedTimer;
+
+    private static string CopyShortcut => OperatingSystem.IsMacOS() ? "⌃⇧C" : "Ctrl+Shift+C";
+
+    private static Control HintContent(string text, bool success)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        if (success) panel.Children.Add(new TextBlock { Text = "✓", FontWeight = FontWeight.Bold, Foreground = Brushes.White });
+        panel.Children.Add(new TextBlock { Text = text, Foreground = success ? Brushes.White : null, FontSize = 12 });
+        return success
+            ? new Border { Background = new SolidColorBrush(Color.Parse("#16A34A")), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 3), Child = panel }
+            : panel;
+    }
+
+    /// <summary>Shows the copy hint while text is selected, and removes it when the selection is gone.</summary>
+    private void UpdateCopyHint()
+    {
+        if (_terminal is null || _showingCopied) return;
+        if (_terminal.HasSelection)
+        {
+            ToolTip.SetTip(_terminal, HintContent($"Right-click to copy  ·  {CopyShortcut}", success: false));
+            ToolTip.SetIsOpen(_terminal, true);
+        }
+        else HideCopyHint();
+    }
+
+    private void HideCopyHint()
+    {
+        if (_terminal is null) return;
+        ToolTip.SetIsOpen(_terminal, false);
+        ToolTip.SetTip(_terminal, null);
+    }
+
+    /// <summary>A brief "Copied" note by the pointer, gone after a second.</summary>
+    private void ShowCopied()
+    {
+        if (_terminal is null) return;
+        _showingCopied = true;
+        ToolTip.SetIsOpen(_terminal, false);
+        ToolTip.SetTip(_terminal, HintContent("Copied", success: true));
+        ToolTip.SetIsOpen(_terminal, true);
+        _copiedTimer?.Stop();
+        _copiedTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(1100), DispatcherPriority.Normal, (_, _) =>
+        {
+            _copiedTimer?.Stop();
+            _showingCopied = false;
+            HideCopyHint();
+        });
+        _copiedTimer.Start();
+    }
+
+    /// <summary>Copies the selection (right-click, Ctrl+Shift+C or Edit › Copy) and confirms it.</summary>
+    public async Task CopyAsync()
+    {
+        if (_terminal is null || _model is null) return;
+        if (!_terminal.HasSelection)
+        {
+            Owner.StatusText = "Select text in the terminal to copy it.";
+            return;
+        }
+        await _terminal.CopySelectionAsync();
+        _model.ClearSelection();
+        ShowCopied();
+        Owner.StatusText = "Copied";
+    }
 
     /// <summary>Pastes the clipboard, asking first when several lines would run one after another.</summary>
     public async Task PasteAsync()

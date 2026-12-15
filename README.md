@@ -4,7 +4,7 @@
 
 A modern, cross-platform remote connections manager in the spirit of **mRemoteNG**, rebuilt on
 **.NET 10 + Avalonia 12** instead of WinForms. It runs on Windows, macOS and Linux, opens your existing
-mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, Telnet and VNC sessions in tabs.
+mRemoteNG `confCons.xml` files directly, and hosts RDP, SSH, PowerShell, Telnet, VNC and FTP sessions in tabs.
 
 ![The main window: the connection tree on the left, the selected connection's properties on the right](docs/screenshot-light.png)
 
@@ -100,7 +100,7 @@ self-contained single-file app to `publish/<platform>/`. Add `-All` / `--all` to
 |---|---|
 | **mRemoteNG compatible** | Reads ConfVersion 2.5–2.8 `confCons.xml` (and older, best effort) and writes 2.6, which mRemoteNG 1.76+ opens. Folders, inheritance, AES-GCM password encryption, custom file passwords, full-file encryption and KDF iterations all carry over. Attributes it doesn't know (from newer mRemoteNG versions) are kept. A `.backup` copy is made before the first save. |
 | **Modern UI** | Fluent design, light/dark/system theme, searchable tree with protocol badges, drag-and-drop, property inspector with one-click inheritance toggles, quick connect (`user@host:port`), sessions and log panels. |
-| **Protocols** | RDP, SSH v1/v2, Telnet, rlogin, raw, VNC, HTTP/HTTPS, Citrix ICA and External Apps. |
+| **Protocols** | RDP, SSH v1/v2, PowerShell (over SSH or WinRM), Telnet, rlogin, raw, VNC, HTTP/HTTPS, FTP/FTPS, SMB file shares, Citrix ICA and External Apps. |
 | **External tools** | Same `%HOSTNAME%`, `%USERNAME%`, `%PASSWORD%`… variables as mRemoteNG; your existing `extApps.xml` tools are imported automatically on Windows. Pre/post-connection tools are supported. |
 | **Extras** | Wake-on-LAN, copy host/user/password (the clipboard clears after 30 s), sort, duplicate, connect to a whole folder. |
 
@@ -121,16 +121,40 @@ Like mRemoteNG, connections open in **tabs** next to the always-present *Connect
 
 | Protocol | Where it opens |
 |---|---|
-| **SSH v2** | Built-in xterm-compatible terminal tab (SSH.NET): 256 colours, mouse, scrollback, resize, and copy/paste with Ctrl+Shift+C / Ctrl+Shift+V or right-click. It authenticates with the saved password, keyboard-interactive or your `~/.ssh` keys (unencrypted `id_ed25519` / `id_ecdsa` / `id_rsa`). Host keys are verified and remembered, like OpenSSH's known_hosts. |
+| **SSH v2** | Built-in xterm-compatible terminal tab (SSH.NET): 256 colours, mouse, scrollback, resize, and copy/paste with Ctrl+Shift+C / Ctrl+Shift+V or right-click. It authenticates with the saved password, keyboard-interactive, your SSH agent (ssh-agent, 1Password, Secretive, the Windows OpenSSH agent…), a key file set on the connection, or `~/.ssh/id_ed25519` / `id_ecdsa` / `id_rsa`; a key's passphrase is asked once per run. Host keys are verified and remembered, like OpenSSH's known_hosts. See *SSH extras* below for jump hosts, tunnels and the file browser. |
+| **PowerShell** | Choose **Connect using** in the connection's *PowerShell* properties. **SSH** (the default, works everywhere with nothing to install): a terminal tab that signs in like an SSH connection (same keys, agent, jump hosts and tunnels) and starts Windows PowerShell or PowerShell 7 on the server. The server needs OpenSSH Server, which is built into Windows Server 2019 and later and Windows 10/11. **WinRM**: on Windows, a terminal tab running `Enter-PSSession` in the local PowerShell; the password is asked for in the tab and never saved on a command line, and with no user name your Windows sign-in is used. On macOS and Linux, WinRM needs PowerShell 7 (`pwsh`) and opens in a terminal window; if `pwsh` isn't installed, MannyConnect says so and suggests SSH. |
 | **Telnet / raw TCP** | Built-in terminal tab, with terminal type and window size negotiation. |
+| **FTP / FTPS** | A file browser tab: browse, drag files or folders in to upload, double-click to download, and rename, delete or create folders. Encryption is explicit FTPS by default (also implicit FTPS on port 990, or none); certificates the system doesn't trust are shown with their fingerprint to trust once or remember, as for web tabs. Plain FTP logs a warning, like Telnet. With no user name it signs in anonymously. |
+| **SMB (Windows share)** | Opens the share in Explorer, Finder or your Linux file manager (`\\host\share` or `smb://host/share`), which ask for the password themselves. Any connection's right-click menu also has **Open file share**, which opens the computer's list of shares. |
 | **VNC** | Built-in viewer tab: fit-to-window or 1:1 scrolling, view-only mode and a Ctrl+Alt+Del button. |
-| **RDP** | **Windows:** a tab hosting Microsoft's Remote Desktop ActiveX control, the same engine as mstsc and mRemoteNG (via [RoyalApps.Community.Rdp.WinForms](https://github.com/royalapplications/royalapps-community-rdp)). **macOS and Linux:** choose in **Settings → General → RDP client**. *Built-in* (the default when included): a FreeRDP-based client that ships with MannyConnect, needs nothing installed and always opens in a tab; the remote desktop follows the tab's size, with clipboard text and drive redirection (see [native/README.md](native/README.md) for what it doesn't do yet). *External*: on Linux, your installed `xfreerdp3`/`xfreerdp`, embedded in a tab or in its own window; on macOS, Windows App in its own window. |
+| **RDP** | **Windows:** a tab hosting Microsoft's Remote Desktop ActiveX control, the same engine as mstsc and mRemoteNG (via [FluentFTP](https://github.com/robinrodricks/FluentFTP) (MIT), [RoyalApps.Community.Rdp.WinForms](https://github.com/royalapplications/royalapps-community-rdp)). **macOS and Linux:** choose in **Settings → General → RDP client**. *Built-in* (the default when included): a FreeRDP-based client that ships with MannyConnect, needs nothing installed and always opens in a tab; the remote desktop follows the tab's size, with clipboard text and drive redirection (see [native/README.md](native/README.md) for what it doesn't do yet). *External*: on Linux, your installed `xfreerdp3`/`xfreerdp`, embedded in a tab or in its own window; on macOS, Windows App in its own window. |
 | **SSH v1, rlogin** | PuTTY on Windows, or your terminal elsewhere. |
 | **HTTP(S)** | A browser tab using the system's web engine (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux: `sudo apt install libwebkit2gtk-4.1-0`), with back/forward, an address bar, *Copy user name/password* and *Open in your default browser*. Self-signed certificates (switches, printers, iLO…) are shown with their fingerprint to trust once or remember, like SSH host keys. Downloads (config backups, firmware…) are saved to your Downloads folder. Falls back to the default browser if the engine isn't installed. |
+
+### SSH extras
+
+Set these in the connection's **SSH** properties (folders can set them for everything inside, like any property):
+
+* **Jump host:** connect through one or more SSH servers first, like `ssh -J`: `admin@bastion:2222`, or several
+  separated by commas. Each jump host's key is checked like the target's, and they use your keys or ask for their
+  own password; the connection's password is never sent to them.
+* **Port forwarding:** tunnels opened with the session, written like OpenSSH's options: `L8080:intranet:80` (port
+  8080 on this computer reaches `intranet:80` through the server), `R9000:localhost:3000` (port 9000 on the server
+  reaches this computer) and `D1080` (a SOCKS proxy). They listen on localhost only, and the Log tab shows each one.
+* **Private key file** and **Use SSH agent:** which keys to offer.
+* **Files:** the *Files* button in an SSH or PowerShell-over-SSH tab opens an SFTP browser beside the terminal. Browse the server, drag
+  files or folders onto it to upload, double-click to download, and rename, delete or create folders from the
+  right-click menu. It uses its own connection through the same jump hosts.
+
+When SSH opens in an external terminal instead (tabs turned off), the key file, jump hosts and tunnels are passed to
+`ssh`. Administrators can turn tunnels and file transfer off by policy.
 
 On Windows, SSH connections that name a saved **PuTTY session** still open in PuTTY, so keys and tunnels
 configured there keep working. You can turn tabs off in **Settings → General** (separately for RDP); connections
 then open in their own client windows (mstsc, FreeRDP, PuTTY…) and are tracked in the Sessions list.
+
+**Copy and paste:** select text in a terminal tab and a small hint says how to copy it; right-click (or Ctrl+Shift+C,
+⌃⇧C on macOS) copies it and shows a brief *Copied* confirmation. Copy and Paste are also in the **Edit** menu.
 
 **Safe pasting:** pastes into terminal tabs use bracketed paste when the remote shell supports it (bash 5.1+, zsh,
 fish), and escape characters are stripped from pasted text. When the server doesn't protect pastes (older systems,
@@ -154,7 +178,8 @@ passed to each client, the security review results and the residual risks. It's 
 Department of Education software risk assessment (ST4S / PIA).
 
 Administrators can restrict MannyConnect with **policies**: block protocols, don't save passwords, require a
-file password, disable external tools, or always confirm multi-line pastes. On Windows use the Group Policy
+file password, disable external tools, always confirm multi-line pastes, or turn off SSH port forwarding or SFTP
+file transfer. On Windows use the Group Policy
 template in `installer/policy/` (`HKLM\SOFTWARE\Policies\MannyConnect`); on Linux and macOS use
 `/etc/mannyconnect/policy.json` (example in `installer/policy/policy.example.json`).
 
@@ -242,6 +267,9 @@ shows a strength hint.
   EAX are supported for reading. Pre-2.6 files (MD5 + AES-CBC) can be read; saving upgrades them.
 * An unprotected mRemoteNG-format file uses mRemoteNG's built-in key (`mR3m`), as mRemoteNG does. Set a real
   password with **File → Password protection**, or convert the file to `.mcxml`.
+* PowerShell connections use mRemoteNG 1.77's protocol name, `PowerShell`. FTP and SMB connections, and the
+  new SSH, PowerShell and FTP settings, are MannyConnect additions: mRemoteNG keeps them when it saves the file but
+  can't open FTP or SMB connections itself.
 * Not yet carried over: SQL Server connection storage, the credential manager preview, and the RDCMan and PuTTY
   Connection Manager importers.
 

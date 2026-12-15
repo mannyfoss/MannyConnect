@@ -15,6 +15,10 @@ Recommended for school networks: Telnet, Rlogin, RAW (they send everything, incl
       <string id="DisableSavingPasswords_Help">When enabled, MannyConnect never writes passwords to connection files and the password fields can't be edited. Users are asked for passwords when they connect. Existing saved passwords are removed the next time a file is saved.</string>
       <string id="RequireFilePassword">Require a password on connection files</string>
       <string id="RequireFilePassword_Help">When enabled, connection files can't be saved until the user sets a file password, so saved passwords are always encrypted with a secret key rather than mRemoteNG's default key.</string>
+      <string id="DisablePortForwarding">Turn off SSH port forwarding</string>
+      <string id="DisablePortForwarding_Help">When enabled, the built-in SSH client doesn't open the tunnels set in a connection's Port forwarding property (local, remote and SOCKS forwards). Jump hosts still work, because they only carry the SSH connection itself.</string>
+      <string id="DisableFileTransfer">Turn off file transfer (SFTP, FTP, SMB)</string>
+      <string id="DisableFileTransfer_Help">When enabled, SSH tabs don't offer the SFTP file browser, and FTP and SMB connections (including Open file share) can't be opened, so files can't be copied to or from servers with MannyConnect.</string>
       <string id="DisableUpdateCheck">Don't check for updates</string>
       <string id="DisableUpdateCheck_Help">When enabled, MannyConnect never contacts GitHub to look for new versions (neither automatically nor from Help &gt; Check for updates). Otherwise it checks at most once a day, unless the user turns this off; it only shows a notice and never downloads or installs anything.</string>
       <string id="DisableExternalTools">Disable external tools</string>

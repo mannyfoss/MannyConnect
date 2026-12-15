@@ -31,6 +31,12 @@ public sealed class Policy
     public bool ForcePasteWarning { get; init; }
     public bool DisableUpdateCheck { get; init; }
 
+    /// <summary>SSH tunnels (L, R and D port forwards) aren't opened.</summary>
+    public bool DisablePortForwarding { get; init; }
+
+    /// <summary>File transfer is turned off: the SFTP browser in SSH tabs, FTP connections and opening SMB shares.</summary>
+    public bool DisableFileTransfer { get; init; }
+
     /// <summary>Where the policy came from, for display; null when no policy is set.</summary>
     public string? Source { get; init; }
 
@@ -84,6 +90,8 @@ public sealed class Policy
             DisableExternalTools = Flag("DisableExternalTools"),
             ForcePasteWarning = Flag("ForcePasteWarning"),
             DisableUpdateCheck = Flag("DisableUpdateCheck"),
+            DisablePortForwarding = Flag("DisablePortForwarding"),
+            DisableFileTransfer = Flag("DisableFileTransfer"),
             Source = @"HKLM\" + RegistryKey,
         };
     }
@@ -96,6 +104,8 @@ public sealed class Policy
         public bool DisableExternalTools { get; set; }
         public bool ForcePasteWarning { get; set; }
         public bool DisableUpdateCheck { get; set; }
+        public bool DisablePortForwarding { get; set; }
+        public bool DisableFileTransfer { get; set; }
     }
 
     public static Policy LoadFromFile(string path)
@@ -112,6 +122,8 @@ public sealed class Policy
             DisableExternalTools = json.DisableExternalTools,
             ForcePasteWarning = json.ForcePasteWarning,
             DisableUpdateCheck = json.DisableUpdateCheck,
+            DisablePortForwarding = json.DisablePortForwarding,
+            DisableFileTransfer = json.DisableFileTransfer,
             Source = path,
         };
     }
@@ -125,6 +137,8 @@ public sealed class Policy
         if (DisableExternalTools) parts.Add("external tools are disabled");
         if (ForcePasteWarning) parts.Add("multi-line paste warning is always on");
         if (DisableUpdateCheck) parts.Add("update checks are off");
+        if (DisablePortForwarding) parts.Add("SSH port forwarding is off");
+        if (DisableFileTransfer) parts.Add("file transfer (SFTP, FTP, SMB) is off");
         return parts.Count == 0 ? "no restrictions" : string.Join("; ", parts);
     }
 }

@@ -20,6 +20,9 @@ public sealed class BadgeBrushConverter : IValueConverter
         ["WEB"] = new SolidColorBrush(Color.Parse("#0891B2")),
         ["ICA"] = new SolidColorBrush(Color.Parse("#B91C1C")),
         ["APP"] = new SolidColorBrush(Color.Parse("#A16207")),
+        ["PS"] = new SolidColorBrush(Color.Parse("#1D4ED8")),
+        ["FTP"] = new SolidColorBrush(Color.Parse("#0F766E")),
+        ["SMB"] = new SolidColorBrush(Color.Parse("#9333EA")),
     };
 
     private static readonly IBrush Fallback = new SolidColorBrush(Color.Parse("#64748B"));

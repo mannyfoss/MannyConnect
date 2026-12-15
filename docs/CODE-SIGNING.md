@@ -39,7 +39,7 @@ Group Policy or SCCM aren't affected by SmartScreen.
 3. They will ask for a **code signing policy** page. I can write `docs/CODE-SIGNING-POLICY.md` with the required
    wording, roles (you as approver) and privacy statement once you've applied.
 4. They sign only files built by GitHub Actions from this repository, so releases must be built by a release
-   workflow, not on a PC. I'll write that workflow once you're accepted; it is worth having anyway.
+   workflow, not on a PC. That workflow now exists (see [RELEASING.md](RELEASING.md)).
 
 If they decline, or it takes too long: buy **Certum Open Source Code Signing** from shop.certum.eu. Identity
 checks take a few days. Signing then happens on a Windows PC with the card plugged in (`signtool`), as one extra
@@ -67,11 +67,11 @@ Then I'll add signing to the release workflow:
 
 ### 3. Checksums and attestations (all platforms, free)
 
-The release workflow will publish `SHA256SUMS.txt` and a GitHub build attestation for every file. Anyone can check
-a download with:
+**Written** (`.github/workflows/release.yml`), for releases after 0.7.0. It publishes a `SHA256SUMS` file and a GitHub
+build attestation for every file; see [RELEASING.md](RELEASING.md). Anyone can check a download with:
 
 ```bash
-gh attestation verify MannyConnect-0.6.0-linux-x64.tar.gz --repo mannyfoss/MannyConnect
+gh attestation verify MannyConnect-0.8.0-linux-x64.tar.gz --repo mannyfoss/MannyConnect
 ```
 
 This also gives school IT reviewers (ST4S) a documented supply-chain control.
@@ -79,7 +79,7 @@ This also gives school IT reviewers (ST4S) a documented supply-chain control.
 ## Order of work
 
 1. You: apply to SignPath and enrol in the Apple Developer Program (both take days to weeks).
-2. Claude: release workflow on GitHub Actions that builds every package, including `mannyconnect-rdp`, with
+2. Claude (written, not yet used for a release): release workflow on GitHub Actions that builds every package, including `mannyconnect-rdp`, with
    checksums and attestations. Useful even before any certificate arrives.
 3. Claude, once the secrets exist: macOS signing and notarisation, then SignPath (or Certum) signing.
 4. Update `SECURITY-AND-PRIVACY.md` (supply chain section), README and release notes.
